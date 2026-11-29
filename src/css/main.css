@@ -629,7 +629,7 @@ table.field {
     to { transform: rotate(360deg); }
 }
 
-.mon-dmg-none{
+.mon-dmg-none, .mon-dmg-neutral {
     background: var(--fieldset-color) !important;
     color: var(--text);
 }
