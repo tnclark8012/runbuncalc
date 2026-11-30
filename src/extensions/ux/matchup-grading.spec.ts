@@ -38,6 +38,16 @@ describe('gradeMatchup', () => {
 		expect(result.playerWon).toBe(true);
 		expect(result.code).toBe(MatchupResultCode.SafeOneVOne);
 	});
+
+	test('grades Guts users as burned', () => {
+		const machop = (ability: string) => new Pokemon(8, 'Machop', {
+			level: 17, ability, nature: 'Adamant', moves: ['Karate Chop'],
+		});
+		const guts = gradeMatchup(gen, machop('Guts'), mienfoo(), new Field(), { cpuIsLead: true });
+		const noGuts = gradeMatchup(gen, machop('No Guard'), mienfoo(), new Field(), { cpuIsLead: true });
+		expect(guts.finalState.player.active[0].pokemon.status).toBe('brn');
+		expect(noGuts.finalState.player.active[0].pokemon.status).toBe('');
+	});
 });
 
 describe('getBestResult', () => {
