@@ -13,6 +13,11 @@ const prinplup = () => new Pokemon(8, 'Prinplup', {
 	ivs: { hp: 26, atk: 31, def: 23, spa: 31, spd: 31, spe: 31 },
 	moves: ['Bubble Beam', 'Growl', 'Pluck', 'Metal Claw'],
 });
+// Set from the bug report in #176; the calc auto-applies Toxic Orb's status.
+const flareon = () => new Pokemon(8, 'Flareon', {
+	level: 75, ability: 'Guts', item: 'Toxic Orb', nature: 'Jolly', status: 'tox',
+	moves: ['Flare Blitz', 'Flame Charge', 'Superpower', 'Facade'],
+});
 const paras = () => new Pokemon(8, 'Paras', {
 	level: 17, ability: 'Effect Spore', nature: 'Hardy',
 	ivs: { hp: 25, atk: 9, def: 2, spa: 22, spd: 17, spe: 11 },
@@ -27,10 +32,34 @@ describe('gradeMatchup', () => {
 		expect(result.finalState.cpu.active[0].pokemon.curHP()).toBeGreaterThan(0);
 	});
 
-	test('grades a loss on the first contested turn as getting OHKOd', () => {
+	test('does not call surviving the switch-in hit and fainting before acting an OHKO (#176)', () => {
+		// Paras survives the switch-in Rock Tomb, then faints to the next one before it can act.
 		const result = gradeMatchup(gen, paras(), mienfoo(), new Field());
 		expect(result.playerWon).toBe(false);
+		expect(result.code).toBe(MatchupResultCode.Neutral);
+	});
+
+	test('grades fainting to the switch-in hit as getting OHKOd', () => {
+		const boltund = new Pokemon(8, 'Boltund', {
+			level: 79, ability: 'Strong Jaw', nature: 'Brave',
+			ivs: { hp: 20, atk: 30, def: 4, spa: 14, spd: 18, spe: 21 },
+			moves: ['Crunch', 'Charm', 'Thunder Fang', 'Play Rough'],
+		});
+		const result = gradeMatchup(gen, boltund, flareon(), new Field());
+		expect(result.playerWon).toBe(false);
 		expect(result.code).toBe(MatchupResultCode.GetsOneHitKOd);
+	});
+
+	test('a status orb only activates after the CPU\'s first attack', () => {
+		// Guts Superpower OHKOs Pangoro, but the switch-in hit comes before Toxic Orb activates.
+		const pangoro = new Pokemon(8, 'Pangoro', {
+			level: 79, ability: 'Iron Fist', item: 'Lum Berry', nature: 'Bashful',
+			ivs: { hp: 29, atk: 30, def: 29, spa: 9, spd: 16, spe: 19 },
+			moves: ['Brick Break', 'Knock Off', 'Sky Uppercut', 'Crunch'],
+		});
+		const result = gradeMatchup(gen, pangoro, flareon(), new Field());
+		expect(result.code).not.toBe(MatchupResultCode.GetsOneHitKOd);
+		expect(result.finalState.cpu.active[0].pokemon.status).toBe('tox');
 	});
 
 	test('does not count on a high roll to OHKO first (#173)', () => {

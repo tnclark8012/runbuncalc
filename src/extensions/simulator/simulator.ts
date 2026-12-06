@@ -238,6 +238,20 @@ function applyEndOfTurnEffects(pokemon: Pokemon): void {
 			pokemon.boosts.spe++;
 		break;
 	}
+
+	activateStatusOrb(pokemon);
+}
+
+function activateStatusOrb(pokemon: Pokemon): void {
+	if (pokemon.status)
+		return;
+
+	if (pokemon.hasItem('Flame Orb') && !pokemon.hasType('Fire'))
+		pokemon.status = 'brn';
+	else if (pokemon.hasItem('Toxic Orb') && !pokemon.hasType('Poison') && !pokemon.hasType('Steel')) {
+		pokemon.status = 'tox';
+		pokemon.toxicCounter = 1;
+	}
 }
 
 function applyStartOfTurnEffects(battleField: BattleFieldState): void {
