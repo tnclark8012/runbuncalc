@@ -32,7 +32,7 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 		const moveRecoveryPerHit = getRecovery(gen, attacker, defender, move, moveResult.highestRollPerHitDamage);
 		const recoveryPerHit = Array.isArray(moveRecoveryPerHit.recovery) ? moveRecoveryPerHit.recovery.at(-1) ?? 0 : moveRecoveryPerHit.recovery[0];
 		const moveRecoilPerHit = getPerHitMoveRecoil(attacker, defender, moveResult);
-		const damagePerHit = moveResult.highestRollPerHitDamage;
+		const damagePerHit = attackerRng.getDamageRollPerHit(moveResult);
 		const abilityRecoilPerHit = getPerHitAbilityRecoil(attacker, moveResult.move, defender);
 		const statusAfterHit = getStatusAfterHit(attacker, defender, moveResult, attackerRng);
 		defenderHp = getHPAfterDamage(defender, defenderHp, defenderMaxHP, damagePerHit[i]);

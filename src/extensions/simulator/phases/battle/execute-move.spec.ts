@@ -17,9 +17,20 @@ inGen(RunAndBun, ({ gen, calculate, Pokemon, Move }) => {
         const [, Croagunk,] = OpposingTrainer('Team Aqua Grunt Petalburg Woods');
         const { Starly } = getBox();
 
-        let result = executeMove(Starly, Croagunk, 'Aerial Ace', new Field(), playerRng);
+        let result = executeMove(Starly, Croagunk.clone({ curHP: 30 }), 'Aerial Ace', new Field(), playerRng);
         expect(result.defender.item).toBeUndefined();
         expect(result.defender.boosts.spe).toBe(1);
+      });
+    });
+
+    describe('Damage rolls', () => {
+      it('uses the attacker RNG strategy roll', () => {
+        const [, Croagunk,] = OpposingTrainer('Team Aqua Grunt Petalburg Woods');
+        const { Starly } = getBox();
+
+        // Aerial Ace rolls 26-32 against Croagunk's 37 HP.
+        expect(executeMove(Starly, Croagunk, 'Aerial Ace', new Field(), playerRng).defender.curHP()).toBe(11);
+        expect(executeMove(Starly, Croagunk, 'Aerial Ace', new Field(), cpuRng).defender.curHP()).toBe(5);
       });
     });
 
