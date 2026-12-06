@@ -33,6 +33,22 @@ describe('gradeMatchup', () => {
 		expect(result.code).toBe(MatchupResultCode.GetsOneHitKOd);
 	});
 
+	test('does not count on a high roll to OHKO first (#173)', () => {
+		const salandit = new Pokemon(8, 'Salandit', {
+			level: 17, ability: 'Corrosion', nature: 'Bold', item: 'Oran Berry',
+			ivs: { hp: 27, atk: 3, def: 29, spa: 14, spd: 12, spe: 16 },
+			moves: ['Scratch', 'Smog', 'Flame Burst', 'Venom Drench'],
+		});
+		const smoochum = new Pokemon(8, 'Smoochum', {
+			level: 14, ability: 'Hydration', nature: 'Timid', item: 'Never-Melt Ice',
+			moves: ['Aurora Beam', 'Psybeam', 'Lovely Kiss'],
+		});
+		// Flame Burst rolls 32-42 against 40 HP, and Psybeam can KO back.
+		const result = gradeMatchup(gen, salandit, smoochum, new Field(), { cpuIsLead: true });
+		expect(result.playerWon).toBe(false);
+		expect(result.code).toBe(MatchupResultCode.GetsOneHitKOd);
+	});
+
 	test('does not take a switch-in hit against the CPU lead', () => {
 		const result = gradeMatchup(gen, prinplup(), mienfoo(), new Field(), { cpuIsLead: true });
 		expect(result.playerWon).toBe(true);
