@@ -58,7 +58,8 @@ export function readBattleMemory(memory: SnapshotMemory, data: RunAndBunData): B
   }
   const fieldTimers = 0x02023A5C;
   return {
-    activity: 'unknown', phase: 'unknown', flagsRaw: memory.u32(0x02023364), battlerCount, battlers, opponentParty,
+    activity: (memory.u8(0x030026F9) & 2) !== 0 ? 'in-battle' : 'outside-battle',
+    phase: 'unknown', flagsRaw: memory.u32(0x02023364), battlerCount, battlers, opponentParty,
     completedTurnsCandidate: memory.u8(0x03005D23), weatherFlagsRaw: memory.u16(0x020237C8),
     fieldFlagsRaw: memory.u32(0x02023A58),
     fieldTimers: {

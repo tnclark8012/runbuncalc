@@ -12,6 +12,7 @@ export interface SaveAccessState {
   folderUri: string | null;
   selectedUri: string | null;
   selectedFile: SaveDocument | null;
+  canWrite?: boolean;
 }
 
 export interface SaveRead {
@@ -32,5 +33,8 @@ export interface SaveAccessPlugin {
   listFiles(options?: SaveTargetOptions): Promise<{files: SaveDocument[]; truncated: boolean}>;
   selectFile(options: SaveTargetOptions & {uri: string}): Promise<SaveAccessState>;
   readSelected(options?: SaveTargetOptions & {includeData?: boolean}): Promise<SaveRead>;
+  writeSelected(options: {
+    expectedUri: string; expectedModifiedAt: number; expectedSha256: string; dataBase64: string;
+  }): Promise<SaveRead & {backupName: string}>;
   forget(options?: SaveTargetOptions): Promise<SaveAccessState>;
 }

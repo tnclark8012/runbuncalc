@@ -1,3 +1,5 @@
+import type {RunAndBunProgress} from './progress';
+
 export interface NamedId {
   id: number;
   name: string;
@@ -80,7 +82,7 @@ export interface SnapshotBattler {
 }
 
 export interface BattleMemory {
-  activity: 'unknown';
+  activity: 'in-battle' | 'outside-battle';
   phase: 'unknown';
   flagsRaw: number;
   battlerCount: number;
@@ -137,10 +139,11 @@ export interface GameStateSnapshot {
     party: 'decoded';
     boxes: 'decoded';
     bag: 'decoded';
-    progress: 'not-decoded';
-    battle: 'partial-memory-with-unverified-activity-and-phase';
+    progress: 'trainer-defeat-flags-only';
+    battle: 'partial-memory-with-unverified-phase';
   };
   limitations: string[];
+  progress: RunAndBunProgress;
   player: {
     party: SnapshotPokemon[];
     currentBox: number;

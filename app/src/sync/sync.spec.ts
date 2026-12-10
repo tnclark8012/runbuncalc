@@ -53,7 +53,8 @@ describe('manual snapshot sync', () => {
     const imported = JSON.parse(importer.mock.calls[0][0]);
     expect(imported.Imported.party).toEqual(['Bulbasaur (Leaf)']);
     expect(imported.Imported.gameStateSnapshot).toEqual({schemaVersion: 1});
-    expect(result).toEqual({pokemon: 1, warnings: ['An egg was retained only in snapshot metadata.']});
+    expect(result).toMatchObject({pokemon: 1, warnings: ['An egg was retained only in snapshot metadata.'],
+      baseline: {read}});
   });
 
   it('rejects missing snapshot access without reading or importing', async () => {

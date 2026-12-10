@@ -86,9 +86,16 @@ snapshot is retained in collection metadata for future planner integration;
 it does not hydrate the simulator. The app bundles the decoder's small lookup
 tables for the reference Run & Bun revision, not the ROM. Other ROM revisions or
 modified games are not verified; snapshot validation cannot identify every
-incompatible revision. The decoder's layout limits and unknown battle activity/phase
+incompatible revision. The decoder's layout limits and unknown battle phase
 still apply. Battery `.sav` files and `.jsN`
 previews are not snapshots.
+
+After Sync, the calculator selects the first undefeated trainer in the verified
+portion of the documented main-route order. Already defeated later trainers do
+not skip earlier undefeated encounters. This is a route-order recommendation,
+not proof of the next mechanically mandatory battle or current map position.
+When progression is unsupported, the current trainer is retained and the Sync
+status explains why. Writing the party back does not change trainer selection.
 
 Read/decode/conversion failures are reported without importing partial data.
 Missing or revoked documents require reselection in settings. Sync is manual,
@@ -96,6 +103,58 @@ not a watcher or live emulator-memory connection. During Sync, snapshot bytes
 are not uploaded,
 cached in web storage, bundled in the APK, or written to an intermediate file.
 No ROM is read during Sync.
+
+## Sync the party back to the game
+
+The **App** section has a Pokemon Center-style **Sync party to game** button,
+immediately left of **Report bug**. Sync the snapshot into the calculator first,
+arrange the visible party in the desired order, then use this button. If the
+snapshot folder was connected by an older APK, reconnect it in App settings to
+grant write access. Legacy single-file connections cannot create a sibling backup.
+
+The writer moves existing Pokemon between the party and PC without duplicating
+them, preferring vacated PC slots for displaced party members. It applies held
+items from the saved sets (and the current item control for the selected party
+member), balancing changes against the bag and selected Pokemon's held items.
+Unrelated boxed Pokemon and their items are untouched. Missing items, full
+PC/bag storage, unsupported items and ambiguous Pokemon identities stop the write.
+Imported mega-form aliases refer to the same original Pokemon, not a second copy.
+
+The temporary `POKECENTER_NICKNAME_OVERRIDE.enabled` switch in
+`src/exporter/run-and-bun/pokecenter-nicknames.ts` is currently enabled.
+It renames the written party, in visible party order, to `Baby`, `2`, `Coming`,
+`June`, `2027`, `!` (using only occupied slots). Boxed Pokemon are not renamed.
+Set the switch to `false` to preserve nicknames. For removal, delete that module
+and its import/call in `party-writer.ts`, along with its focused tests and this
+paragraph. Calculator collection names stay unchanged until the next regular Sync.
+
+Only the selected player Pokemon's displayed current HP and major status are
+copied. Other new party members receive full HP and cleared status. Moves, PP,
+stats, level, experience, IVs/EVs and all other stored attributes are preserved;
+boxed Pokemon's party-only stats are derived using the decoder's withdrawal
+conversion. Edited calculator stats/levels are not written; HP exceeding the
+original Pokemon's maximum is rejected.
+
+The button is disabled during battle, before a successful Sync in this page
+session, without write access, or if the selected snapshot's timestamp/size
+changes or its timestamp is unavailable. The file's timestamp **and SHA-256** are
+checked again before writing. Native storage creates or replaces the exact sibling
+`<filename.ext>.bak`, verifies its bytes, then rechecks the snapshot revision before
+overwriting. A failed backup leaves the snapshot untouched. A failed/unconfirmed
+overwrite reports the backup's name instead of reporting success. Successful writes
+are reread and verified and advance the sync baseline without discarding calc edits.
+
+Documented no-healing/no-Pokemon-Center gauntlets are marked in trainer metadata;
+selecting one in the calculator disables party write-back. Snapshot trainer-defeat
+flags also block write-back when they establish an unfinished mapped gauntlet,
+even if a different trainer is selected in the calculator. This is conservative
+completion evidence, not proof of actual gauntlet entry/exit or map position.
+
+**Pause the emulator while writing, then reload the updated snapshot before
+continuing play.** This does not change the emulator's already-running memory,
+battery `.sav`, or `.js0` preview. Android document providers do not offer an atomic
+compare-and-swap against an external emulator writer; the revision checks and backup
+reduce that risk but cannot eliminate a concurrent write after the final check.
 
 ## Bug reports (Android and browser)
 
@@ -153,9 +212,10 @@ network/signature/download failures leave it intact and appear in settings.
 Automatic checks run once per activity lifetime, not continuously in the
 background; there is no mobile-data restriction.
 
-This APK supports native compatibility generation 2, which adds the startup
-acknowledgement contract. Earlier generation-1 web releases are intentionally
-rejected. Merge this change and wait for its generation-2 web release before
+This APK supports native compatibility generation 3, which adds guarded snapshot
+party writes and writable folder grants, while retaining startup acknowledgement.
+Earlier-generation web releases are intentionally rejected. Merge this change and
+wait for its generation-3 web release before
 expecting a successful update check. Native changes, pinned-key changes, or
 incompatible web changes still need a new APK. Installing a new APK discards
 downloaded web versions in favor of its bundled assets; imported collections
