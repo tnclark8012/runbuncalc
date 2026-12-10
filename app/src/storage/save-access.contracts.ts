@@ -36,5 +36,9 @@ export interface SaveAccessPlugin {
   writeSelected(options: {
     expectedUri: string; expectedModifiedAt: number; expectedSha256: string; dataBase64: string;
   }): Promise<SaveRead & {backupName: string}>;
+  /** Reads the .js# screenshot paired with the selected snapshot. Requires APK versionCode 3. */
+  readSelectedPreview(options: {expectedUri: string}): Promise<{document: SaveDocument; dataBase64: string}>;
+  /** Overwrites the paired screenshot with a JPEG, without a backup. Requires APK versionCode 3. */
+  writeSelectedPreview(options: {expectedUri: string; expectedPreviewUri: string; dataBase64: string}): Promise<{document: SaveDocument}>;
   forget(options?: SaveTargetOptions): Promise<SaveAccessState>;
 }

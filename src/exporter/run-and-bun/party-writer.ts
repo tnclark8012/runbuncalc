@@ -25,6 +25,10 @@ const STATUS: Record<string, number> = {
   Paralyzed: 64, Asleep: 1, Frozen: 32,
 };
 
+export function isFainted(mon: SnapshotPokemon): boolean {
+  return mon.location.kind === 'party' && mon.condition.hp === 0;
+}
+
 function identityKey(identity: SnapshotPokemon['identity']): string {
   return `${identity.originalTrainerId}:${identity.personality}`;
 }
@@ -132,7 +136,9 @@ export function writePartyToMemory(input: Uint8Array, request: PartyWriteRequest
     }
     let hp = mon.condition.stats.hp;
     let status = 0;
-    if (request.selected && selected === identityKey(mon.identity)) {
+    // Never revive: a party Pokemon that has fainted stays fainted. Boxed records carry no HP.
+    if (isFainted(mon)) hp = 0;
+    else if (request.selected && selected === identityKey(mon.identity)) {
       hp = request.selected.hp;
       if (!Number.isInteger(hp) || hp < 0 || hp > mon.condition.stats.hp) {
         throw new Error(`Selected HP must be between 0 and ${mon.condition.stats.hp}; edited stats/levels are not written.`);

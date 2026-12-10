@@ -171,11 +171,12 @@ party slots become `Baby`, `2`, `Coming`, `June`, `2027`, `!`. Disabling
 Pokemon remaining in the PC are never renamed.
 
 Only party/PC placement, held items and their encrypted bag quantities, and the
-requested party HP/status are changed. Pokemon encryption/checksums are updated
+requested party HP/status are changed. Fainted party Pokemon (0 HP) are never
+revived: they keep 0 HP and lose any requested HP/status (`isFainted`). Pokemon encryption/checksums are updated
 without changing moves/PP or other boxed attributes. Party-only fields for
 withdrawn Pokemon use the decoder's existing stat derivation. Neither writer
-overwrites a file: the Android host separately enforces a successful-sync
-baseline, file revision checks, and a verified `.bak` backup.
+overwrites a file: the Android host separately enforces file revision checks and a
+verified `.bak` backup.
 
 Layout evidence is preserved in the
 [decoder research report](https://github.com/tnclark8012/runbuncalc/blob/0b1647a9a978d6aa20008ec38c2a91a14e6a4647/docs/research/run-and-bun-decoder.md).

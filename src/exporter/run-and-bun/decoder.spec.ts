@@ -280,6 +280,21 @@ describe('Run & Bun John GBA decoder', () => {
         expect(after.player.boxes).toEqual(before.player.boxes);
       });
 
+      it('never revives a fainted party member, even when it is selected with HP', () => {
+        const f = fixture();
+        f.writePokemon(PARTY + 100, 8, true, 1);
+        f.u8(0x02023A95, 2);
+        f.u16(PARTY + 100 + 86, 0);
+        const before = decodeRunAndBunMemory(f.bytes);
+        const [first, fainted] = before.player.party;
+        expect(fainted.condition.hp).toBe(0);
+        const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {
+          party: [fainted, first].map(mon => ({identity: mon.identity, item: mon.heldItem!.name})),
+          selected: {identity: fainted.identity, hp: 50, status: 'Burned'},
+        }));
+        expect(after.player.party.map(mon => [mon.condition.hp, mon.condition.majorStatusRaw])).toEqual([[0, 0], [first.condition.stats.hp, 0]]);
+      });
+
       it('balances held items against the encrypted bag and updates checksums for every record permutation', () => {
         for (let personality = 0; personality < 24; personality++) {
           const f = fixture();

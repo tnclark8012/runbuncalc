@@ -1,11 +1,21 @@
 import {webcrypto} from 'crypto';
-import {writebackDisabledReason, writebackParty, type SyncBaseline} from './writeback';
+import {isSameRevision, writebackDisabledReason, writebackParty, type PokeCenterCalculator} from './writeback';
 import {writePartyToSnapshot, type CalculatorPartyRequest} from '../../../src/exporter/run-and-bun/party-writer';
+import {decodeRunAndBunSnapshot} from '../../../src/exporter/run-and-bun/decoder';
 import type {SaveAccessState, SaveRead} from '../storage/save-access.contracts';
 import type {GameStateSnapshot} from '../../../src/exporter/run-and-bun/types';
 
 jest.mock('../../../src/exporter/run-and-bun/party-writer', () => ({
+  ...jest.requireActual('../../../src/exporter/run-and-bun/party-writer'),
   writePartyToSnapshot: jest.fn(async () => new Uint8Array([100, 101, 102])),
+}));
+jest.mock('../../../src/exporter/run-and-bun/decoder', () => ({decodeRunAndBunSnapshot: jest.fn()}));
+jest.mock('../../../src/exporter/run-and-bun/box-export', () => ({
+  snapshotToBoxExport: jest.fn(() => ({
+    collection: {Imported: {customSets: {Bulbasaur: {Leaf: {item: ''}}, Pidgey: {Sky: {item: ''}}}, party: ['Pidgey (Sky)']}},
+    identities: {'Bulbasaur (Leaf)': {personality: 42, originalTrainerId: 7}, 'Pidgey (Sky)': {personality: 9, originalTrainerId: 7}},
+    warnings: [],
+  })),
 }));
 
 const state: SaveAccessState = {
@@ -14,28 +24,39 @@ const state: SaveAccessState = {
 };
 const read: SaveRead = {document: state.selectedFile!, bytes: 3, sha256: 'original', dataBase64: 'YWJj', readAt: 'now'};
 const identity = {personality: 42, originalTrainerId: 7};
-const snapshot: GameStateSnapshot = {
-  schemaVersion: 1, game: 'run-and-bun', source: {format: 'john-gba-v10'},
-  coverage: {party: 'decoded', boxes: 'decoded', bag: 'decoded', progress: 'trainer-defeat-flags-only', battle: 'partial-memory-with-unverified-phase'},
-  progress: {defeatedTrainerIds: [], battleActivity: 'outside-battle', battleTypeFlagsRaw: 0, opponentTrainerIdA: null},
-  limitations: [], player: {party: [], boxes: [], bag: [], currentBox: 0, itemTotals: []},
-  battleMemory: {
-    activity: 'outside-battle', phase: 'unknown', flagsRaw: 0, battlerCount: 0, battlers: [], opponentParty: [],
-    completedTurnsCandidate: 0, weatherFlagsRaw: 0, fieldFlagsRaw: 0, sides: [], ai: null, rngSeed: 0,
-    fieldTimers: {wonderRoom: 0, magicRoom: 0, trickRoom: 0, gravity: 0, raw: []},
-  },
-};
-const baseline: SyncBaseline = {
-  read, snapshot, collectionSnapshot: JSON.stringify(snapshot), identities: {'Bulbasaur (Leaf)': identity},
-};
-const request: CalculatorPartyRequest = {
-  snapshot, party: [{id: 'Bulbasaur (Leaf)', item: ''}],
-  selected: {id: 'Bulbasaur (Leaf)', hp: 12, status: 'Healthy'},
-  pokecenterBlockedReason: null,
-};
 
-function setup() {
+function snapshot(defeated: number[], hp = 30, owned = [identity]): GameStateSnapshot {
   return {
+    progress: {defeatedTrainerIds: defeated, battleActivity: 'outside-battle', battleTypeFlagsRaw: 0, opponentTrainerIdA: null},
+    player: {
+      party: owned.map((mon, slot) => ({identity: mon, location: {kind: 'party', slot}, isEgg: false, isBadEgg: false, condition: {hp}})),
+      boxes: [],
+    },
+  } as unknown as GameStateSnapshot;
+}
+
+class MemoryStorage {
+  private values = new Map<string, string>();
+  get length() { return this.values.size; }
+  clear() { this.values.clear(); }
+  getItem(key: string) { return this.values.get(key) ?? null; }
+  key(index: number) { return [...this.values.keys()][index] ?? null; }
+  removeItem(key: string) { this.values.delete(key); }
+  setItem(key: string, value: string) { this.values.set(key, value); }
+}
+
+function setup(planned = snapshot([1]), current = planned) {
+  jest.mocked(decodeRunAndBunSnapshot).mockResolvedValue(current);
+  const request: CalculatorPartyRequest = {
+    snapshot: planned, party: [{id: 'Bulbasaur (Leaf)', item: 'Oran Berry'}],
+    selected: {id: 'Bulbasaur (Leaf)', hp: 12, status: 'Burned'}, pokecenterBlockedReason: null,
+  };
+  const calculator = {
+    importBox: jest.fn<void, [string]>(),
+    applyTrainer: jest.fn(),
+    getRequest: jest.fn((_progress?: unknown) => request),
+  } satisfies PokeCenterCalculator;
+  const access = {
     getState: jest.fn(async () => state),
     readSelected: jest.fn(async () => read),
     writeSelected: jest.fn<Promise<SaveRead & {backupName: string}>, [unknown]>(async () => ({
@@ -44,73 +65,85 @@ function setup() {
       document: {...read.document, modifiedAt: 124}, backupName: 'save.jg0.bak',
     })),
   };
+  return {access, calculator, request, storage: new MemoryStorage()};
 }
 
-describe('guarded party write-back', () => {
+describe('Poké Center party write-back', () => {
   beforeAll(() => Object.defineProperty(globalThis, 'crypto', {configurable: true, value: webcrypto}));
   beforeEach(() => jest.clearAllMocks());
 
-  it('requires a sync, an unchanged timestamp/selection, write access and an out-of-battle snapshot', () => {
-    expect(writebackDisabledReason(state, null)).toContain('first');
-    expect(writebackDisabledReason(state, baseline)).toBeNull();
-    for (const changed of [
-      {...state, access: 'missing' as const},
-      {...state, canWrite: false},
-      {...state, selectedFile: {...state.selectedFile!, uri: 'other'}},
-      {...state, selectedFile: {...state.selectedFile!, modifiedAt: null}},
-      {...state, selectedFile: {...state.selectedFile!, modifiedAt: 124}},
-    ]) expect(writebackDisabledReason(changed, baseline)).not.toBeNull();
-    expect(writebackDisabledReason(state, {...baseline, snapshot: {
-      ...baseline.snapshot, battleMemory: {...baseline.snapshot.battleMemory, activity: 'in-battle'},
-    }})).toContain('battle');
+  it('only requires a ready, writable snapshot connection', () => {
+    expect(writebackDisabledReason(state)).toBeNull();
+    expect(writebackDisabledReason({...state, access: 'missing'})).not.toBeNull();
+    expect(writebackDisabledReason({...state, canWrite: false})).toContain('write access');
   });
 
-  it('passes file revision guards to native and advances the baseline only after verified success', async () => {
-    const access = setup();
-    const result = await writebackParty(access, baseline, request);
+  it('treats a changed timestamp or size as a newer revision', () => {
+    expect(isSameRevision(state, read)).toBe(true);
+    expect(isSameRevision(state, null)).toBe(false);
+    expect(isSameRevision({...state, selectedFile: {...state.selectedFile!, modifiedAt: 124}}, read)).toBe(false);
+    expect(isSameRevision({...state, selectedFile: {...state.selectedFile!, size: 4}}, read)).toBe(false);
+  });
+
+  it('writes an in-sync save directly with the calculator HP, status and items, guarded by its revision', async () => {
+    const {access, calculator, storage} = setup();
+    const result = await writebackParty(access, calculator, storage);
+    expect(calculator.importBox).not.toHaveBeenCalled();
     expect(writePartyToSnapshot).toHaveBeenCalledWith(new Uint8Array([97, 98, 99]), {
-      party: [{identity, item: ''}], selected: {...request.selected, identity},
+      party: [{identity, item: 'Oran Berry'}], selected: {id: 'Bulbasaur (Leaf)', hp: 12, status: 'Burned', identity},
     });
     expect(access.writeSelected).toHaveBeenCalledWith({
       expectedUri: 'save', expectedModifiedAt: 123, expectedSha256: 'original', dataBase64: 'ZGVm',
     });
-    expect(result.backupName).toBe('save.jg0.bak');
-    expect(result.baseline.read.document.modifiedAt).toBe(124);
-    expect(result.baseline.collectionSnapshot).toBe(baseline.collectionSnapshot);
-    expect(baseline.read.document.modifiedAt).toBe(123);
+    expect(result).toMatchObject({rebased: false, backupName: 'save.jg0.bak', warnings: []});
+    expect(JSON.parse(storage.getItem('lastPokeCenterWrite')!).party).toEqual(['7:42']);
   });
 
-  it('blocks changed contents even when the file timestamp is unchanged', async () => {
-    const access = setup();
-    access.readSelected.mockResolvedValue({...read, sha256: 'changed'});
-    await expect(writebackParty(access, baseline, request)).rejects.toThrow('changed');
+  it('syncs a newer save first, keeps the planned party, and still pushes the calculator HP', async () => {
+    const newer = snapshot([1, 2], 30, [{personality: 9, originalTrainerId: 7}, identity]);
+    const {access, calculator, storage} = setup(snapshot([1]), newer);
+    const result = await writebackParty(access, calculator, storage);
+    expect(result.rebased).toBe(true);
+    const imported = JSON.parse(calculator.importBox.mock.calls[0][0]).Imported;
+    expect(imported.party).toEqual(['Bulbasaur (Leaf)']);
+    expect(imported.customSets.Bulbasaur.Leaf.item).toBe('Oran Berry');
+    expect(calculator.applyTrainer).toHaveBeenCalledWith(newer.progress);
+    expect(calculator.getRequest).toHaveBeenLastCalledWith(newer.progress);
+    expect(writePartyToSnapshot).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      selected: {id: 'Bulbasaur (Leaf)', hp: 12, status: 'Burned', identity},
+    }));
+  });
+
+  it('syncs but does not write when a planned Pokemon is no longer owned', async () => {
+    const {access, calculator, storage} = setup(snapshot([1]), snapshot([1, 2], 30, [{personality: 9, originalTrainerId: 7}]));
+    await expect(writebackParty(access, calculator, storage)).rejects.toThrow('kept its party');
+    expect(calculator.importBox).toHaveBeenCalled();
     expect(access.writeSelected).not.toHaveBeenCalled();
+  });
+
+  it('checks gauntlet restrictions against the newer save before writing', async () => {
+    const {access, calculator, request, storage} = setup(snapshot([1]), snapshot([1, 2]));
+    calculator.getRequest.mockImplementation(progress => progress ? {...request, pokecenterBlockedReason: 'Unfinished gauntlet.'} : request);
+    await expect(writebackParty(access, calculator, storage)).rejects.toThrow('gauntlet');
     expect(writePartyToSnapshot).not.toHaveBeenCalled();
   });
 
-  it('refuses healing in a documented gauntlet before reading or writing snapshot bytes', async () => {
-    const access = setup();
-    await expect(writebackParty(access, baseline, {...request, pokecenterBlockedReason: 'No Pokemon Center in this gauntlet.'}))
-      .rejects.toThrow('gauntlet');
-    expect(access.readSelected).not.toHaveBeenCalled();
-    expect(access.writeSelected).not.toHaveBeenCalled();
+  it('warns that fainted party Pokemon stay fainted', async () => {
+    const fainted = snapshot([1], 0);
+    const {access, calculator, storage} = setup(fainted, fainted);
+    const result = await writebackParty(access, calculator, storage);
+    expect(result.warnings).toEqual(['Fainted Pokemon stay fainted: Bulbasaur (Leaf).']);
   });
 
-  it('blocks a different collection, unknown Pokemon and invalid transformations before native writes', async () => {
-    const access = setup();
-    await expect(writebackParty(access, baseline, {...request, snapshot: {}})).rejects.toThrow('collection changed');
-    await expect(writebackParty(access, baseline, {...request, party: [{id: 'unknown', item: ''}]})).rejects.toThrow('Cannot match');
+  it('does not report success for invalid transformations, failed writes or an incorrect fingerprint', async () => {
+    const {access, calculator, storage} = setup();
     jest.mocked(writePartyToSnapshot).mockRejectedValueOnce(new Error('Not enough items'));
-    await expect(writebackParty(access, baseline, request)).rejects.toThrow('Not enough');
+    await expect(writebackParty(access, calculator, storage)).rejects.toThrow('Not enough');
     expect(access.writeSelected).not.toHaveBeenCalled();
-  });
-
-  it('does not report success for a failed backup/write or an incorrect returned fingerprint', async () => {
-    const access = setup();
     access.writeSelected.mockRejectedValueOnce(new Error('Backup failed'));
-    await expect(writebackParty(access, baseline, request)).rejects.toThrow('Backup failed');
+    await expect(writebackParty(access, calculator, storage)).rejects.toThrow('Backup failed');
     access.writeSelected.mockResolvedValueOnce({...read, sha256: 'wrong', backupName: 'save.jg0.bak'});
-    await expect(writebackParty(access, baseline, request)).rejects.toThrow('could not be verified');
-    expect(baseline.read.document.modifiedAt).toBe(123);
+    await expect(writebackParty(access, calculator, storage)).rejects.toThrow('could not be verified');
+    expect(storage.getItem('lastPokeCenterWrite')).toBeNull();
   });
 });
