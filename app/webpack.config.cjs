@@ -33,14 +33,16 @@ module.exports = {
         return html.replace(marker, `${marker}
 <aside id="app-controls" hidden style="padding: 1rem" aria-label="App controls">
   <a href="settings.html">App settings</a>
-  <button id="app-sync" type="button">Sync</button>
-  <span id="app-sync-status" role="status" aria-live="polite">Sync replaces existing collections. Save in the emulator first.</span>
+  <button id="app-sync" type="button" title="Import the latest snapshot, keeping your planned party while those Pokemon are still yours.">Sync</button>
+  <button id="app-sync-replace" type="button" title="Import the latest snapshot and use its party.">Sync (replace party)</button>
+  <span id="app-sync-status" role="status" aria-live="polite">Sync replaces existing collections but keeps your planned party. Save in the emulator first.</span>
 </aside>
 <script defer src="calculator.js"></script>`);
       },
     },
     {from: 'src/settings.html'},
     {from: 'src/style.css', to: 'app-settings.css'},
+    {from: 'assets/icon.png', to: 'app-icon.png'},
   ]})],
   devtool: 'source-map',
 };

@@ -163,6 +163,26 @@ public class SaveWritebackTest {
         assertFalse(provider.backup.exists());
     }
 
+    @Test
+    public void readsAndOverwritesOnlyThePairedJpegScreenshot() throws Exception {
+        String uri = "content://write-saves/tree/folder/document/save";
+        assertEquals("PREVIEW_MISSING", assertThrows(SaveAccessException.class, () -> repository.readSelectedPreview(uri)).code);
+        byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, 1, (byte) 0xFF, (byte) 0xD9};
+        byte[] stamped = {(byte) 0xFF, (byte) 0xD8, 2, 3, (byte) 0xFF, (byte) 0xD9};
+        Files.write(provider.preview.toPath(), jpeg);
+        JSObject read = repository.readSelectedPreview(uri);
+        assertEquals(Base64.encodeToString(jpeg, Base64.NO_WRAP), read.getString("dataBase64"));
+        String previewUri = read.getJSObject("document").getString("uri");
+        assertEquals("INVALID_WRITE", assertThrows(SaveAccessException.class, () -> repository.writeSelectedPreview(
+            uri, previewUri, Base64.encodeToString(new byte[] {1, 2, 3}, Base64.NO_WRAP))).code);
+        assertEquals("FILE_CHANGED", assertThrows(SaveAccessException.class, () -> repository.writeSelectedPreview(
+            "content://write-saves/tree/folder/document/other", previewUri, Base64.encodeToString(stamped, Base64.NO_WRAP))).code);
+        repository.writeSelectedPreview(uri, previewUri, Base64.encodeToString(stamped, Base64.NO_WRAP));
+        assertArrayEquals(stamped, Files.readAllBytes(provider.preview.toPath()));
+        assertArrayEquals(original, Files.readAllBytes(provider.save.toPath()));
+        assertFalse(provider.backup.exists());
+    }
+
     private static byte[] snapshot(boolean battle, int marker) throws IOException {
         byte[] bytes = new byte[740238];
         bytes[0] = 10;
@@ -178,6 +198,7 @@ public class SaveWritebackTest {
     public static class WriteProvider extends ContentProvider {
         File save;
         File backup;
+        File preview;
         long modifiedAt = 1;
         boolean failBackup;
         boolean failSave;
@@ -191,6 +212,7 @@ public class SaveWritebackTest {
                 File folder = Files.createTempDirectory(getContext().getCacheDir().toPath(), "writeback").toFile();
                 save = new File(folder, "save.jg0");
                 backup = new File(folder, "save.jg0.bak");
+                preview = new File(folder, "SAVE.js0");
                 return true;
             } catch (IOException error) {
                 throw new IllegalStateException(error);
@@ -207,7 +229,7 @@ public class SaveWritebackTest {
 
         private void row(MatrixCursor cursor, String id) {
             boolean folder = id.equals("folder");
-            File file = id.equals("backup") ? backup : save;
+            File file = file(id);
             MatrixCursor.RowBuilder row = cursor.newRow();
             for (String column : cursor.getColumnNames()) {
                 switch (column) {
@@ -231,6 +253,7 @@ public class SaveWritebackTest {
             MatrixCursor cursor = cursor(projection);
             row(cursor, "save");
             if (backup.exists()) row(cursor, "backup");
+            if (preview.exists()) row(cursor, "preview");
             return cursor;
         }
         @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
@@ -263,7 +286,10 @@ public class SaveWritebackTest {
                 try { Files.write(backup.toPath(), new byte[] {1}); }
                 catch (IOException error) { throw new FileNotFoundException(error.getMessage()); }
             }
-            return ParcelFileDescriptor.open(id.equals("backup") ? backup : save, ParcelFileDescriptor.parseMode(mode));
+            return ParcelFileDescriptor.open(file(id), ParcelFileDescriptor.parseMode(mode));
+        }
+        private File file(String id) {
+            return id.equals("backup") ? backup : id.equals("preview") ? preview : save;
         }
     }
 }

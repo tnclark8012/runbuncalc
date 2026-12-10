@@ -73,6 +73,28 @@ public final class SaveAccessPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void readSelectedPreview(PluginCall call) {
+        String uri = call.getString("expectedUri");
+        if (uri == null) {
+            call.reject("Select a snapshot first.", "INVALID_SELECTION");
+            return;
+        }
+        execute(call, () -> documents.readSelectedPreview(uri));
+    }
+
+    @PluginMethod
+    public void writeSelectedPreview(PluginCall call) {
+        String uri = call.getString("expectedUri");
+        String previewUri = call.getString("expectedPreviewUri");
+        String data = call.getString("dataBase64");
+        if (uri == null || previewUri == null || data == null) {
+            call.reject("Read the screenshot before updating it.", "INVALID_WRITE");
+            return;
+        }
+        execute(call, () -> documents.writeSelectedPreview(uri, previewUri, data));
+    }
+
+    @PluginMethod
     public void forget(PluginCall call) {
         execute(call, () -> documents(call).forget());
     }
