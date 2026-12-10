@@ -22,4 +22,5 @@ declare global {
 
   function updateDex(customSets: any): void;
   function selectFirstMon(): void;
+  function selectTrainer(index: number): false | void;
 }

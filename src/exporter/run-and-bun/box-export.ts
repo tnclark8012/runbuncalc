@@ -18,6 +18,7 @@ function baseSetName(pokemon: SnapshotPokemon): string {
 
 export interface SnapshotBoxExport {
   collection: Record<string, SetCollectionData & { gameStateSnapshot: GameStateSnapshot }>;
+  identities: Record<string, SnapshotPokemon['identity']>;
   warnings: string[];
 }
 
@@ -29,6 +30,7 @@ export function snapshotToBoxExport(snapshot: GameStateSnapshot, collectionName 
     customSets: {}, party: [], gameStateSnapshot: snapshot,
   };
   const warnings: string[] = [];
+  const identities: SnapshotBoxExport['identities'] = {};
   const ownedPokemon = [...snapshot.player.party, ...snapshot.player.boxes.flatMap(box => box.pokemon)];
   const originalNames = new Map<string, Set<string>>();
   for (const pokemon of ownedPokemon) {
@@ -81,15 +83,17 @@ export function snapshotToBoxExport(snapshot: GameStateSnapshot, collectionName 
       moves,
     };
     sets[setName] = set;
+    identities[`${species} (${setName})`] = pokemon.identity;
     for (const { megaSpecies, megaStone } of megaFormsOf(species)) {
       const mega = generation.species.get(toID(megaSpecies));
       const stone = generation.items.get(toID(megaStone));
       if (!mega || !stone) continue;
       const megaSets = result.customSets[mega.name] ?? (result.customSets[mega.name] = {});
       megaSets[setName] = { ...set, ability: mega.abilities?.[0] ?? set.ability, item: stone.name, moves: [...moves] };
+      identities[`${mega.name} (${setName})`] = pokemon.identity;
     }
     if (pokemon.location.kind === 'party') result.party.push(`${species} (${setName})`);
   };
   ownedPokemon.forEach(addPokemon);
-  return { collection: { [collectionName]: result }, warnings };
+  return { collection: { [collectionName]: result }, identities, warnings };
 }

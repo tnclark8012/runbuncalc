@@ -1,5 +1,5 @@
 /**
- * GBA character map for decoding Pokemon nicknames and trainer names.
+ * GBA character map for Pokemon nicknames and trainer names.
  * Index = byte value, value = character string.
  */
 const CHARMAP: Record<number, string> = {
@@ -31,6 +31,21 @@ const CHARMAP: Record<number, string> = {
 };
 
 const TERMINATOR = 0xFF;
+const ENCODE_MAP = new Map(Object.entries(CHARMAP).map(([byte, character]) => [character, Number(byte)]));
+
+export function encodeGBAString(text: string, fieldLength: number): Uint8Array {
+  const characters = Array.from(text);
+  if (!Number.isInteger(fieldLength) || fieldLength < 1 || characters.length > fieldLength) {
+    throw new Error(`GBA text does not fit a ${fieldLength}-byte field.`);
+  }
+  const bytes = new Uint8Array(fieldLength).fill(TERMINATOR);
+  characters.forEach((character, index) => {
+    const byte = ENCODE_MAP.get(character);
+    if (byte === undefined) throw new Error(`Unsupported GBA character: ${character}.`);
+    bytes[index] = byte;
+  });
+  return bytes;
+}
 
 export function decodeGBAString(bytes: Uint8Array, maxLength: number): string {
   let result = '';

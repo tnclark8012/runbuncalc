@@ -1,7 +1,7 @@
 .app-section {
     text-align: center;
 }
-#report-bug {
+#report-bug, #app-write-party {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -11,7 +11,7 @@
     object-fit: contain;
     image-rendering: pixelated;
 }
-#report-bug-status:empty {
+#report-bug-status:empty, #app-write-party-status:empty {
     display: none;
 }
 #bug-report-dialog {

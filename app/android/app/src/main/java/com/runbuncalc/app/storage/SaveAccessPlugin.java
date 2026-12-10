@@ -60,6 +60,19 @@ public final class SaveAccessPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void writeSelected(PluginCall call) {
+        String uri = call.getString("expectedUri");
+        Long modifiedAt = call.getLong("expectedModifiedAt");
+        String sha256 = call.getString("expectedSha256");
+        String data = call.getString("dataBase64");
+        if (uri == null || modifiedAt == null || sha256 == null || data == null) {
+            call.reject("Sync the snapshot before updating its party.", "INVALID_WRITE");
+            return;
+        }
+        execute(call, () -> documents.writeSelected(uri, modifiedAt, sha256, data));
+    }
+
+    @PluginMethod
     public void forget(PluginCall call) {
         execute(call, () -> documents(call).forget());
     }
@@ -86,6 +99,9 @@ public final class SaveAccessPlugin extends Plugin {
     private void choose(PluginCall call, Intent intent, String callback) {
         if (!begin(call)) return;
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if (!"rom".equals(call.getString("target", "snapshot"))) {
+            intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        }
         getActivity().runOnUiThread(() -> {
             try {
                 startActivityForResult(call, intent, callback);
@@ -124,7 +140,8 @@ public final class SaveAccessPlugin extends Plugin {
             call.reject("This provider did not grant persistent read access. Choose a local document.", "PERMISSION_REQUIRED");
             return;
         }
-        submit(call, () -> documents(call).connect(uri, folder));
+        int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        submit(call, () -> documents(call).connect(uri, folder, flags));
     }
 
     private SaveDocumentRepository documents(PluginCall call) throws SaveAccessException {
