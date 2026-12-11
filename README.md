@@ -14,6 +14,8 @@ generation ([`@smogon/calc`][1]) as well as [logic and markup for the official U
 
 The calculator's **Dex entry** links open the selected Pokemon directly in RBDex,
 using its GitHub Pages-compatible `?route=pokemon/<id>` deep links.
+The info icon beside each ability dropdown opens that ability's RBDex entry in
+a new tab; it is hidden when no ability is selected.
 
 ## RnB Calc Android app
 
