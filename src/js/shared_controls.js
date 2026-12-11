@@ -442,8 +442,7 @@ $(".item").change(function () {
 });
 
 function dexAnalysis(pokemonName) {
-	var generation = ["rb", "gs", "rs", "dp", "bw", "xy", "sm", "ss", "sv"][gen - 1];
-	return "https://tnclark8012.github.io/RBDex";
+	return "https://tnclark8012.github.io/RBDex/?route=pokemon/" + calc.toID(pokemonName);
 }
 
 function sortmons(a, b) {

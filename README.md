@@ -12,6 +12,9 @@ https://calc.pokemonshowdown.com.
 This repository houses both the package implementing the core damage formula mechanics in each
 generation ([`@smogon/calc`][1]) as well as [logic and markup for the official UI][2].
 
+The calculator's **Dex entry** links open the selected Pokemon directly in RBDex,
+using its GitHub Pages-compatible `?route=pokemon/<id>` deep links.
+
 ## RnB Calc Android app
 
 The Android companion in [`app/`](app/README.md) bundles the calculator locally.
