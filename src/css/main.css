@@ -434,6 +434,10 @@ th {
 .info-selectors select {
     width: 12em;
 }
+.ability-analysis {
+    margin-left: 0.25em;
+    text-decoration: none;
+}
 select.toxic-counter {
     width: 5.5em;
 }

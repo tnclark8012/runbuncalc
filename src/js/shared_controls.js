@@ -225,6 +225,9 @@ $(".ability").bind("keyup change", function () {
 	$(this).closest(".poke-info").find(".move-hits").val($(this).val() === 'Skill Link' ? 5 : 3);
 
 	var ability = $(this).closest(".poke-info").find(".ability").val();
+	$(this).siblings(".ability-analysis")
+		.attr("href", ability ? "https://tnclark8012.github.io/RBDex/?route=abilities/" + calc.toID(ability) : null)
+		.prop("hidden", !ability);
 
 	var TOGGLE_ABILITIES = ['Flash Fire', 'Intimidate', 'Minus', 'Plus', 'Slow Start', 'Unburden', 'Stakeout'];
 
@@ -442,8 +445,7 @@ $(".item").change(function () {
 });
 
 function dexAnalysis(pokemonName) {
-	var generation = ["rb", "gs", "rs", "dp", "bw", "xy", "sm", "ss", "sv"][gen - 1];
-	return "https://tnclark8012.github.io/RBDex";
+	return "https://tnclark8012.github.io/RBDex/?route=pokemon/" + calc.toID(pokemonName);
 }
 
 function sortmons(a, b) {
