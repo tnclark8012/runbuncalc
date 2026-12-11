@@ -12,6 +12,7 @@ export interface SaveAccessState {
   folderUri: string | null;
   selectedUri: string | null;
   selectedFile: SaveDocument | null;
+  canWrite?: boolean;
 }
 
 export interface SaveRead {
@@ -32,5 +33,12 @@ export interface SaveAccessPlugin {
   listFiles(options?: SaveTargetOptions): Promise<{files: SaveDocument[]; truncated: boolean}>;
   selectFile(options: SaveTargetOptions & {uri: string}): Promise<SaveAccessState>;
   readSelected(options?: SaveTargetOptions & {includeData?: boolean}): Promise<SaveRead>;
+  writeSelected(options: {
+    expectedUri: string; expectedModifiedAt: number; expectedSha256: string; dataBase64: string;
+  }): Promise<SaveRead & {backupName: string}>;
+  /** Reads the .js# screenshot paired with the selected snapshot. Requires APK versionCode 3. */
+  readSelectedPreview(options: {expectedUri: string}): Promise<{document: SaveDocument; dataBase64: string}>;
+  /** Overwrites the paired screenshot with a JPEG, without a backup. Requires APK versionCode 3. */
+  writeSelectedPreview(options: {expectedUri: string; expectedPreviewUri: string; dataBase64: string}): Promise<{document: SaveDocument}>;
   forget(options?: SaveTargetOptions): Promise<SaveAccessState>;
 }

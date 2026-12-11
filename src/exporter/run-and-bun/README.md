@@ -48,6 +48,8 @@ same name, keeping each form's own ability and item.
   optional healing action. Box PP is **not** refilled.
 - All eight bag pockets with decrypted quantities, plus item totals counting each
   owned held item once. Opponent and active-battler records are not extra copies.
+- Progress: defeated-trainer IDs, battle activity and raw battle-type flags.
+  The opponent trainer ID is retained only during battle.
 - Partial battle memory: battlers and opponent party, active party indices,
   abilities/types, stages, HP/PP/status words, last moves, confirmed restriction
   fields (including Encore, first-turn-out and protection-use history), raw
@@ -80,15 +82,29 @@ The box adapter rejects species, abilities, held items or moves the calculator
 cannot represent, rather than silently dropping them. The reusable snapshot
 decoder remains independent of calculator export.
 
-**Battle activity and phase remain unknown.** Battle records can remain in RAM
-after a battle (including on the PC screen); do not infer an ongoing battle from
-`battlerCount`. Protection-use history is not the current Protect shield. Status
+**Battle activity uses `gMain.inBattle`; phase remains unknown.** For the supported
+layout this is bit 1 at `0x030026F9` (`gMain + 0x439`), matching the
+[Emerald main-state field](https://github.com/pret/pokeemerald/blob/master/include/main.h).
+It distinguishes the supplied outside-battle and Youngster Joey snapshots, whereas
+both retain the same battler count and battle-type flags. Battle records can remain
+in RAM after a battle (including on the PC screen); do not infer an ongoing battle
+from `battlerCount`. Protection-use history is not the current Protect shield. Status
 masks, delayed effects, suppression/consumption and all timer meanings are not
 fully mapped; raw values and coverage/limitations are retained rather than
 inventing false/zero facts. AI scratch scores can be stale/uncomputed. Reading
 the RNG seed does not predict the next decision.
 
-Progress flags, PC-access legality, encounter limits, Nuzlocke eligibility,
+Trainer-defeat flags are decoded from SaveBlock1 + `0x1614`, with trainer IDs
+using flag base `0x500`, verified against the reference ROM's flag getter/setter
+and victory path. The current opponent ID is retained only during battle;
+outside-battle opponent memory is stale. These flags do not by themselves prove
+the next mechanically required trainer or current gauntlet entry/exit.
+The Android calculator uses verified trainer mappings to recommend the first
+undefeated encounter in the documented main-route order after Sync. Unsupported
+progression leaves the existing trainer unchanged; the standalone decoder does
+not select trainers.
+
+Other progress flags, PC-access legality, encounter limits, Nuzlocke eligibility,
 planning constraints and corrections are not inferred. Fainted-box names are
 preserved, not treated as permission to use those Pokemon.
 
@@ -138,6 +154,29 @@ The generator checks the full reference hash before writing and extracts only
 the fields above. The ROM is needed only for maintainers regenerating data,
 not for builds or imports. Supporting another revision requires verifying its
 RAM layout and tables, not merely changing the hash check.
+
+## Party writer
+
+`writePartyToMemory` in `party-writer.ts` returns a modified copy of a decompressed
+snapshot; `writePartyToSnapshot` handles gzip input/output. Both reject in-battle
+snapshots. Requests identify existing owned Pokemon by original-trainer ID and
+personality, not location IDs or nicknames. `snapshotToBoxExport().identities`
+maps generated calculator set names (including mega aliases) back to those pairs.
+Duplicate/missing identities, duplicate party entries, invalid HP/status, missing
+items and insufficient PC/bag capacity are explicit errors.
+
+The temporary nickname override in `pokecenter-nicknames.ts` is enabled: written
+party slots become `Baby`, `2`, `Coming`, `June`, `2027`, `!`. Disabling
+`POKECENTER_NICKNAME_OVERRIDE.enabled` preserves original nickname bytes.
+Pokemon remaining in the PC are never renamed.
+
+Only party/PC placement, held items and their encrypted bag quantities, and the
+requested party HP/status are changed. Fainted party Pokemon (0 HP) are never
+revived: they keep 0 HP and lose any requested HP/status (`isFainted`). Pokemon encryption/checksums are updated
+without changing moves/PP or other boxed attributes. Party-only fields for
+withdrawn Pokemon use the decoder's existing stat derivation. Neither writer
+overwrites a file: the Android host separately enforces file revision checks and a
+verified `.bak` backup.
 
 Layout evidence is preserved in the
 [decoder research report](https://github.com/tnclark8012/runbuncalc/blob/0b1647a9a978d6aa20008ec38c2a91a14e6a4647/docs/research/run-and-bun-decoder.md).

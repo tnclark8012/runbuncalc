@@ -7,6 +7,9 @@ import { decompressJohnGbaState, JOHN_GBA_STATE_SIZE, SnapshotMemory } from './m
 import { readPokemon } from './pokemon';
 import { RunAndBunData } from './game-data';
 import { REFERENCE_ROM_SHA256 } from './tables';
+import {writePartyToMemory, writePartyToSnapshot} from './party-writer';
+import type {PartyWriteRequest} from './party-writer';
+import {POKECENTER_NICKNAME_OVERRIDE} from './pokecenter-nicknames';
 
 const SB1 = 0x02025000;
 const SB2 = 0x02024000;
@@ -131,7 +134,7 @@ describe('Run & Bun John GBA decoder', () => {
     });
     expect(player.bag[5].items[0]).toMatchObject({ slot: 0, quantity: 2 });
     expect(player.itemTotals).toEqual([{ item: { id: 1, name: 'Poke Ball' }, inBag: 2, held: 2, total: 4 }]);
-    expect(snapshot.coverage.progress).toBe('not-decoded');
+    expect(snapshot.coverage.progress).toBe('trainer-defeat-flags-only');
   });
 
   it('decodes all 24 record permutations and rejects corrupted Pokemon checksums', () => {
@@ -150,14 +153,220 @@ describe('Run & Bun John GBA decoder', () => {
   it('preserves confirmed restrictions, move sentinels, 16-bit AI scores and uncertain opponent PP', () => {
     const f = fixture();
     const battle = decodeRunAndBunMemory(f.bytes).battleMemory;
-    expect(battle).toMatchObject({ activity: 'unknown', phase: 'unknown', ai: { moveScores: [400, 0, 0, 0] } });
+    expect(battle).toMatchObject({ activity: 'outside-battle', phase: 'unknown', ai: { moveScores: [400, 0, 0, 0] } });
     expect(battle.battlers[0]).toMatchObject({
       side: 'player', lastUsedMoveRaw: 0xFFFF, lastUsedMove: null,
       restrictions: { encoreTurns: 3, encoreTimerByteRaw: 0xA3, protectUseCount: 2, firstTurnOutRaw: 0 },
     });
     expect(battle.opponentParty[0].moves[0]).toMatchObject({ pp: 56, maxPp: null });
   });
+    describe('snapshot party write-back', () => {
+      function request(bytes: Uint8Array): PartyWriteRequest {
+        const snapshot = decodeRunAndBunMemory(bytes);
+        return {
+          party: snapshot.player.party.map(mon => ({identity: mon.identity, item: mon.heldItem?.name ?? ''})),
+          selected: null,
+        };
+      }
 
+      it.each([1, 3, 6])('temporarily renames a party of %i in requested slot order without renaming boxed Pokemon', count => {
+        const f = fixture();
+        for (let slot = 0; slot < 6; slot++) {
+          f.writePokemon(PARTY + slot * 100, slot);
+          f.bytes.set(gbaText('ABCDEFGHIJ').subarray(0, 10), f.offset(PARTY + slot * 100 + 8));
+        }
+        f.u8(0x02023A95, 6);
+        const before = decodeRunAndBunMemory(f.bytes);
+        const originals = [...before.player.party, before.player.boxes[2].pokemon[0]];
+        const order = [originals[5], originals[6], originals[0], originals[4], originals[2], originals[1]].slice(0, count);
+        const written = writePartyToMemory(f.bytes, {
+          party: order.map(mon => ({identity: mon.identity, item: mon.heldItem!.name})), selected: null,
+        });
+        const after = decodeRunAndBunMemory(written);
+        const names = ['Baby', '2', 'Coming', 'June', '2027', '!'].slice(0, count);
+        expect(after.player.party.map(mon => mon.nickname)).toEqual(names);
+        expect(after.player.party.map(mon => mon.identity)).toEqual(order.map(mon => mon.identity));
+        after.player.party.forEach((mon, slot) => {
+          expect(mon.rawRecord.slice(8 + names[slot].length, 18).every(byte => byte === 0xFF)).toBe(true);
+          expect(mon.rawRecord.slice(18, 80)).toEqual(order[slot].rawRecord.slice(18, 80));
+        });
+        for (const boxed of after.player.boxes.flatMap(box => box.pokemon)) {
+          const original = originals.find(mon => mon.identity.personality === boxed.identity.personality)!;
+          expect(boxed.rawRecord).toEqual(original.rawRecord.slice(0, 80));
+        }
+        expect(decodeRunAndBunMemory(f.bytes)).toEqual(before);
+      });
+
+      it('reassigns the temporary nicknames by slot after reordering an already renamed party', () => {
+        const f = fixture();
+        const before = decodeRunAndBunMemory(f.bytes);
+        const members = [before.player.party[0], before.player.boxes[2].pokemon[0]];
+        const initial = {
+          party: members.map(mon => ({identity: mon.identity, item: mon.heldItem!.name})), selected: null,
+        };
+        const written = writePartyToMemory(f.bytes, initial);
+        const after = decodeRunAndBunMemory(writePartyToMemory(written, {...initial, party: [...initial.party].reverse()}));
+        expect(after.player.party.map(mon => mon.nickname)).toEqual(['Baby', '2']);
+        expect(after.player.party.map(mon => mon.identity)).toEqual(members.map(mon => mon.identity).reverse());
+      });
+
+      it('preserves original nickname bytes when the temporary feature switch is disabled', () => {
+        const enabled = POKECENTER_NICKNAME_OVERRIDE.enabled;
+        POKECENTER_NICKNAME_OVERRIDE.enabled = false;
+        try {
+          const f = fixture();
+          const before = decodeRunAndBunMemory(f.bytes);
+          const members = [before.player.boxes[2].pokemon[0], before.player.party[0]];
+          const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {
+            party: members.map(mon => ({identity: mon.identity, item: mon.heldItem!.name})), selected: null,
+          }));
+          expect(after.player.party.map(mon => mon.rawRecord.slice(8, 18))).toEqual(members.map(mon => mon.rawRecord.slice(8, 18)));
+        } finally {
+          POKECENTER_NICKNAME_OVERRIDE.enabled = enabled;
+        }
+      });
+
+      it('uses the main activity bit, not stale battlers, battle flags, or other main flags', () => {
+        const f = fixture();
+        f.u32(0x02023364, 12);
+        f.u8(0x030026F9, 1);
+        expect(decodeRunAndBunMemory(f.bytes).battleMemory.activity).toBe('outside-battle');
+        expect(() => writePartyToMemory(f.bytes, request(f.bytes))).not.toThrow();
+        f.u8(0x030026F9, 3);
+        expect(decodeRunAndBunMemory(f.bytes).battleMemory.activity).toBe('in-battle');
+        expect(() => writePartyToMemory(f.bytes, request(f.bytes))).toThrow('during battle');
+      });
+
+      it('swaps party/box records without losing Pokemon or touching unrelated memory, stats, moves, or PP', () => {
+        const f = fixture();
+        const before = new Uint8Array(f.bytes);
+        const snapshot = decodeRunAndBunMemory(before);
+        const boxed = snapshot.player.boxes[2].pokemon[0];
+        const written = writePartyToMemory(before, {
+          party: [{identity: boxed.identity, item: boxed.heldItem!.name}],
+          selected: {identity: boxed.identity, hp: 42, status: 'Burned'},
+        });
+        expect(before).toEqual(f.bytes);
+        const after = decodeRunAndBunMemory(written);
+        expect(after.player.party[0]).toMatchObject({
+          identity: boxed.identity, condition: {hp: 42, majorStatusRaw: 16, stats: boxed.condition.stats}, level: boxed.level,
+          moves: boxed.moves, ivs: boxed.ivs, evs: boxed.evs, experience: boxed.experience,
+        });
+        const deposited = after.player.boxes.flatMap(box => box.pokemon).find(mon =>
+          mon.identity.personality === snapshot.player.party[0].identity.personality)!;
+        expect(deposited.rawRecord).toEqual(snapshot.player.party[0].rawRecord.slice(0, 80));
+        const allowed = (index: number) => index === f.offset(0x02023A95)
+          || (index >= f.offset(PARTY) && index < f.offset(PARTY) + 600)
+          || (index >= f.offset(STORAGE + 4) && index < f.offset(STORAGE + 4) + 420 * 80);
+        expect(written.every((byte, index) => byte === before[index] || allowed(index))).toBe(true);
+        expect(deposited.location).toEqual({kind: 'box', box: 2, slot: 4});
+        expect(after.player.itemTotals).toEqual(snapshot.player.itemTotals);
+      });
+
+      it('keeps requested order, preserves selected HP/status and heals only the other party members without restoring PP', () => {
+        const f = fixture();
+        f.writePokemon(PARTY + 100, 8, true, 1);
+        f.u8(0x02023A95, 2);
+        const before = decodeRunAndBunMemory(f.bytes);
+        const first = before.player.party[0];
+        const second = before.player.party[1];
+        const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {
+          party: [second, first].map(mon => ({identity: mon.identity, item: mon.heldItem!.name})),
+          selected: {identity: first.identity, hp: 12, status: 'Badly Poisoned'},
+        }));
+        expect(after.player.party.map(mon => mon.identity)).toEqual([second.identity, first.identity]);
+        expect(after.player.party.map(mon => [mon.condition.hp, mon.condition.majorStatusRaw, mon.moves[0].pp]))
+          .toEqual([[120, 0, 1], [12, 128, 12]]);
+        expect(after.player.boxes).toEqual(before.player.boxes);
+      });
+
+      it('never revives a fainted party member, even when it is selected with HP', () => {
+        const f = fixture();
+        f.writePokemon(PARTY + 100, 8, true, 1);
+        f.u8(0x02023A95, 2);
+        f.u16(PARTY + 100 + 86, 0);
+        const before = decodeRunAndBunMemory(f.bytes);
+        const [first, fainted] = before.player.party;
+        expect(fainted.condition.hp).toBe(0);
+        const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {
+          party: [fainted, first].map(mon => ({identity: mon.identity, item: mon.heldItem!.name})),
+          selected: {identity: fainted.identity, hp: 50, status: 'Burned'},
+        }));
+        expect(after.player.party.map(mon => [mon.condition.hp, mon.condition.majorStatusRaw])).toEqual([[0, 0], [first.condition.stats.hp, 0]]);
+      });
+
+      it('balances held items against the encrypted bag and updates checksums for every record permutation', () => {
+        for (let personality = 0; personality < 24; personality++) {
+          const f = fixture();
+          f.writePokemon(PARTY, personality);
+          // Avoid duplicate identities with the boxed fixture at personality 23.
+          f.writePokemon(BOX, 99, false);
+          const desired = request(f.bytes);
+          desired.party[0].item = '';
+          const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, desired));
+          expect(after.player.party[0].heldItem).toBeNull();
+          expect(after.player.bag[5].items[0].quantity).toBe(3);
+          desired.party[0].item = 'Poke Ball';
+          expect(decodeRunAndBunMemory(writePartyToMemory(f.bytes, desired)).player.bag[5].items[0].quantity).toBe(2);
+        }
+      });
+
+      it('can exchange held items between desired party members without needing a spare bag copy', () => {
+        const f = fixture();
+        const initial = request(f.bytes);
+        initial.party[0].item = '';
+        const noItem = writePartyToMemory(f.bytes, initial);
+        const snap = decodeRunAndBunMemory(noItem);
+        const boxed = snap.player.boxes[2].pokemon[0];
+        const selected = snap.player.party[0];
+        const after = decodeRunAndBunMemory(writePartyToMemory(noItem, {
+          party: [{identity: selected.identity, item: 'Poke Ball'}, {identity: boxed.identity, item: ''}],
+          selected: null,
+        }));
+        expect(after.player.party.map(mon => mon.heldItem?.name ?? '')).toEqual(['Poke Ball', '']);
+        expect(after.player.itemTotals).toEqual(snap.player.itemTotals);
+      });
+
+      it('rejects invalid party membership, missing items and out-of-range HP without mutating its input', () => {
+        const f = fixture();
+        const before = new Uint8Array(f.bytes);
+        const desired = request(before);
+        expect(() => writePartyToMemory(before, {...desired, party: []})).toThrow('one to six');
+        expect(() => writePartyToMemory(before, {...desired, party: [...desired.party, ...desired.party]})).toThrow('two party slots');
+        expect(() => writePartyToMemory(before, {...desired, party: [{identity: {personality: 42, originalTrainerId: 0}, item: ''}]}))
+          .toThrow('missing');
+        expect(() => writePartyToMemory(before, {...desired, party: [{...desired.party[0], item: 'Leftovers'}]})).toThrow('Not enough');
+        expect(() => writePartyToMemory(before, {...desired, selected: {identity: desired.party[0].identity, hp: 121, status: 'Healthy'}}))
+          .toThrow('HP');
+        expect(before).toEqual(f.bytes);
+      });
+
+      it('writes a gzip snapshot that can be decoded again', async () => {
+        const f = fixture();
+        const desired = request(f.bytes);
+        const output = await writePartyToSnapshot(new Uint8Array(gzipSync(f.bytes)), desired);
+        const after = await decodeRunAndBunSnapshot(output);
+        expect(after.player.party[0].identity).toEqual(desired.party[0].identity);
+        expect(after.player.party[0].condition).toMatchObject({hp: 120, majorStatusRaw: 0});
+      });
+
+      it('refuses to lose a displaced Pokemon when all PC slots are occupied, but allows a full-PC swap', () => {
+        const f = fixture();
+        f.writePokemon(PARTY, 1001);
+        f.writePokemon(PARTY + 100, 1002);
+        f.u8(0x02023A95, 2);
+        for (let slot = 0; slot < 420; slot++) f.writePokemon(STORAGE + 4 + slot * 80, slot + 1, false);
+        const before = decodeRunAndBunMemory(f.bytes);
+        const desired = request(f.bytes);
+        expect(() => writePartyToMemory(f.bytes, {...desired, party: desired.party.slice(0, 1)})).toThrow('PC space');
+        const boxed = before.player.boxes[0].pokemon[0];
+        const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {
+          ...desired, party: [desired.party[0], {identity: boxed.identity, item: boxed.heldItem!.name}],
+        }));
+        expect(after.player.boxes.flatMap(box => box.pokemon)).toHaveLength(420);
+        expect(after.player.party.map(mon => mon.identity)).toEqual([before.player.party[0].identity, boxed.identity]);
+      });
+    });
   it('round-trips duplicates and snapshot metadata through the actual collection storage path', () => {
     const f = fixture();
     const snapshot = decodeRunAndBunMemory(f.bytes);

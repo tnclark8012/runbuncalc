@@ -15,6 +15,10 @@ import com.getcapacitor.JSObject;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.ByteArrayInputStream;
+import java.util.Arrays;
+import java.util.zip.GZIPInputStream;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,6 +35,7 @@ public final class SaveDocumentRepository {
         DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         DocumentsContract.Document.COLUMN_MIME_TYPE
     };
+    private static final int MAX_PREVIEW_BYTES = 1024 * 1024;
     private final ContentResolver resolver;
     private final SaveSelectionStore selections;
     private final SaveSelectionStore otherSelections;
@@ -55,6 +60,7 @@ public final class SaveDocumentRepository {
         state.put("folderUri", nullable(selection.folderUri));
         state.put("selectedUri", nullable(selection.fileUri));
         state.put("selectedFile", JSObject.NULL);
+        state.put("canWrite", !rom && selection.folderUri != null && hasWriteGrant(selection.grantUri()));
         if (selection.grantUri() == null) {
             state.put("access", "unconfigured");
             return state;
@@ -76,13 +82,18 @@ public final class SaveDocumentRepository {
     }
 
     public JSObject connect(Uri uri, boolean folder) throws SaveAccessException, IOException {
+        return connect(uri, folder, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    }
+
+    public JSObject connect(Uri uri, boolean folder, int flags) throws SaveAccessException, IOException {
         if (!"content".equals(uri.getScheme())) {
             throw new SaveAccessException("INVALID_URI", "Choose a document using Android's system picker.");
         }
         SaveSelection previous = selections.load();
         SaveSelection next = folder ? SaveSelection.folder(uri.toString()) : SaveSelection.file(uri.toString());
         boolean alreadyGranted = hasGrant(uri.toString());
-        resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        resolver.takePersistableUriPermission(uri, flags & (Intent.FLAG_GRANT_READ_URI_PERMISSION
+            | (rom ? 0 : Intent.FLAG_GRANT_WRITE_URI_PERMISSION)));
         try {
             Document selected = metadata(folder ? rootDocument(uri.toString()) : uri);
             if (!folder) validateFile(selected);
@@ -202,6 +213,190 @@ public final class SaveDocumentRepository {
         return result;
     }
 
+    public JSObject writeSelected(String expectedUri, long expectedModifiedAt, String expectedSha256, String dataBase64)
+        throws SaveAccessException, IOException {
+        SaveSelection selection = selections.load();
+        if (rom || selection.folderUri == null || !hasWriteGrant(selection.grantUri())) {
+            throw new SaveAccessException("WRITE_PERMISSION_REQUIRED",
+                "Reconnect the snapshot folder with write access in App settings before updating the party.");
+        }
+        if (!Objects.equals(selection.fileUri, expectedUri) || expectedModifiedAt <= 0
+            || !expectedSha256.matches("[0-9a-f]{64}")) {
+            throw new SaveAccessException("FILE_CHANGED", "The snapshot connection changed. Sync again before updating the party.");
+        }
+        if (dataBase64.length() > 2 * 1024 * 1024) {
+            throw new SaveAccessException("INVALID_WRITE", "The updated snapshot is too large.");
+        }
+        byte[] replacement = Base64.decode(dataBase64, Base64.DEFAULT);
+        validateWritableSnapshot(replacement);
+        JSObject current = checkedRead(expectedUri, expectedModifiedAt, expectedSha256);
+        byte[] original = Base64.decode(current.getString("dataBase64"), Base64.DEFAULT);
+        validateWritableSnapshot(original);
+        Document selected = metadata(Uri.parse(expectedUri));
+        String backupName = selected.name + ".bak";
+        Uri backup = backupDocument(selection.folderUri, backupName, expectedUri);
+        writeBytes(backup, original);
+        if (!Arrays.equals(original, readBytes(backup))) {
+            throw new SaveAccessException("BACKUP_FAILED", "The backup could not be verified. The snapshot was not overwritten.");
+        }
+        // Backup creation may take time: recheck both the timestamp and content immediately before truncating.
+        checkedRead(expectedUri, expectedModifiedAt, expectedSha256);
+        try {
+            writeBytes(Uri.parse(expectedUri), replacement);
+            JSObject result = readSelected(true);
+            byte[] written = Base64.decode(result.getString("dataBase64"), Base64.DEFAULT);
+            if (!Arrays.equals(replacement, written)) throw new IOException("Written snapshot differs from the requested data.");
+            result.remove("dataBase64");
+            result.put("backupName", backupName);
+            return result;
+        } catch (IOException | SaveAccessException | SecurityException error) {
+            throw new SaveAccessException("WRITE_UNCONFIRMED",
+                "The snapshot write could not be confirmed. Stop the emulator and check " + backupName
+                    + " before retrying; it contains the pre-write snapshot. " + error.getMessage(), error);
+        }
+    }
+
+    /** Finds the .js0 screenshot paired with the selected snapshot in the connected folder. */
+    private Document selectedPreview(String expectedUri) throws SaveAccessException, IOException {
+        SaveSelection selection = selections.load();
+        if (rom || selection.folderUri == null || selection.fileUri == null || !hasGrant(selection.grantUri())) {
+            throw new SaveAccessException("NO_FOLDER", "Connect the snapshot folder in App settings.");
+        }
+        if (!selection.fileUri.equals(expectedUri)) {
+            throw new SaveAccessException("FILE_CHANGED", "The snapshot connection changed.");
+        }
+        String name = previewName(metadata(Uri.parse(expectedUri)).name);
+        Uri tree = Uri.parse(selection.folderUri);
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        Document found = null;
+        try (Cursor cursor = query(children)) {
+            while (cursor.moveToNext()) {
+                String candidate = cursor.getString(1);
+                if (candidate == null || !candidate.toLowerCase(Locale.ROOT).equals(name)
+                    || DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(4))) continue;
+                if (found != null) throw new SaveAccessException("PREVIEW_AMBIGUOUS", "More than one matching screenshot exists.");
+                found = document(cursor, DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0)));
+            }
+        }
+        if (found == null) throw new SaveAccessException("PREVIEW_MISSING", "The snapshot has no matching .js0 screenshot.");
+        return found;
+    }
+
+    private static boolean isJpeg(byte[] bytes) {
+        return bytes.length >= 4 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8
+            && (bytes[bytes.length - 2] & 0xFF) == 0xFF && (bytes[bytes.length - 1] & 0xFF) == 0xD9;
+    }
+
+    public JSObject readSelectedPreview(String expectedUri) throws SaveAccessException, IOException {
+        Document preview = selectedPreview(expectedUri);
+        byte[] bytes;
+        try (InputStream stream = resolver.openInputStream(Uri.parse(preview.uri))) {
+            if (stream == null) throw new IOException("The provider returned no file stream.");
+            bytes = reader.read(stream, MAX_PREVIEW_BYTES, true).data;
+        }
+        if (!isJpeg(bytes)) throw new SaveAccessException("INVALID_PREVIEW", "The screenshot is not a JPEG.");
+        JSObject result = new JSObject();
+        result.put("document", preview.json());
+        result.put("dataBase64", Base64.encodeToString(bytes, Base64.NO_WRAP));
+        return result;
+    }
+
+    /** Overwrites the paired screenshot without a backup: it is cosmetic and regenerated by the emulator. */
+    public JSObject writeSelectedPreview(String expectedUri, String expectedPreviewUri, String dataBase64)
+        throws SaveAccessException, IOException {
+        SaveSelection selection = selections.load();
+        if (selection.folderUri == null || !hasWriteGrant(selection.grantUri())) {
+            throw new SaveAccessException("WRITE_PERMISSION_REQUIRED", "Reconnect the snapshot folder with write access in App settings.");
+        }
+        Document preview = selectedPreview(expectedUri);
+        if (!preview.uri.equals(expectedPreviewUri)) throw new SaveAccessException("FILE_CHANGED", "The screenshot changed.");
+        if (dataBase64.length() > MAX_PREVIEW_BYTES * 2) throw new SaveAccessException("INVALID_WRITE", "The screenshot is too large.");
+        byte[] replacement = Base64.decode(dataBase64, Base64.DEFAULT);
+        if (!isJpeg(replacement)) throw new SaveAccessException("INVALID_WRITE", "The screenshot is not a JPEG.");
+        Uri uri = Uri.parse(preview.uri);
+        writeBytes(uri, replacement);
+        try (InputStream stream = resolver.openInputStream(uri)) {
+            if (stream == null || !Arrays.equals(replacement, reader.read(stream, MAX_PREVIEW_BYTES, true).data)) {
+                throw new IOException("The written screenshot differs from the requested data.");
+            }
+        }
+        JSObject result = new JSObject();
+        result.put("document", metadata(uri).json());
+        return result;
+    }
+
+    private JSObject checkedRead(String uri, long modifiedAt, String sha256) throws SaveAccessException, IOException {
+        JSObject current = readSelected(true);
+        JSObject document = current.getJSObject("document");
+        if (document == null || !uri.equals(document.getString("uri"))
+            || document.optLong("modifiedAt", -1) != modifiedAt
+            || !sha256.equals(current.getString("sha256"))) {
+            throw new SaveAccessException("FILE_CHANGED", "The snapshot changed since the last sync. Sync again before updating the party.");
+        }
+        return current;
+    }
+
+    private Uri backupDocument(String folder, String name, String selectedUri) throws IOException, SaveAccessException {
+        Uri tree = Uri.parse(folder);
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        Uri backup = null;
+        try (Cursor cursor = query(children)) {
+            while (cursor.moveToNext()) {
+                if (!name.equals(cursor.getString(1))) continue;
+                Uri found = DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
+                if (backup != null || sameDocument(found, Uri.parse(selectedUri))
+                    || DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(4))) {
+                    throw new SaveAccessException("BACKUP_FAILED", "Cannot safely identify the snapshot's .bak backup.");
+                }
+                backup = found;
+            }
+        }
+        if (backup == null) backup = DocumentsContract.createDocument(resolver, rootDocument(folder), "application/octet-stream", name);
+        if (backup == null || sameDocument(backup, Uri.parse(selectedUri)) || !name.equals(metadata(backup).name)) {
+            throw new SaveAccessException("BACKUP_FAILED", "The provider could not create the exact .bak backup. The snapshot was not overwritten.");
+        }
+        return backup;
+    }
+
+    private static boolean sameDocument(Uri first, Uri second) {
+        return Objects.equals(first.getAuthority(), second.getAuthority())
+            && Objects.equals(DocumentsContract.getDocumentId(first), DocumentsContract.getDocumentId(second));
+    }
+
+    private void writeBytes(Uri uri, byte[] bytes) throws IOException {
+        try (OutputStream stream = resolver.openOutputStream(uri, "wt")) {
+            if (stream == null) throw new IOException("The provider returned no write stream.");
+            stream.write(bytes);
+            stream.flush();
+        }
+    }
+
+    private byte[] readBytes(Uri uri) throws IOException, SaveAccessException {
+        try (InputStream stream = resolver.openInputStream(uri)) {
+            if (stream == null) throw new IOException("The provider returned no read stream.");
+            return reader.read(stream, SaveFileReader.MAX_BYTES, true).data;
+        }
+    }
+
+    private static void validateWritableSnapshot(byte[] bytes) throws IOException, SaveAccessException {
+        try (GZIPInputStream stream = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+            byte[] memory = new byte[740238];
+            int position = 0;
+            while (position < memory.length) {
+                int count = stream.read(memory, position, memory.length - position);
+                if (count < 0) break;
+                position += count;
+            }
+            if (position != memory.length || stream.read() != -1 || memory[0] != 10
+                || memory[1] != 0 || memory[2] != 0 || memory[3] != 0) {
+                throw new SaveAccessException("INVALID_WRITE", "Unsupported or truncated John GBA format-10 snapshot.");
+            }
+            if ((memory[0x1DF + 0x26F9] & 2) != 0) {
+                throw new SaveAccessException("IN_BATTLE", "Cannot update the party during battle.");
+            }
+        }
+    }
+
     private boolean allowsName(String name) {
         return name != null && (rom ? name.matches("(?i).+\\.gba") : name.matches("(?i).+\\.jg0"));
     }
@@ -234,11 +429,24 @@ public final class SaveDocumentRepository {
         return false;
     }
 
+    private boolean hasWriteGrant(String value) {
+        for (UriPermission grant : resolver.getPersistedUriPermissions()) {
+            if (grant.isReadPermission() && grant.isWritePermission() && grant.getUri().toString().equals(value)) return true;
+        }
+        return false;
+    }
+
     private void release(String value) throws SaveAccessException {
         if (value == null || !hasGrant(value)) return;
         // A folder grant can be shared by the independent ROM and snapshot connections.
         if (Objects.equals(otherSelections.load().grantUri(), value)) return;
-        resolver.releasePersistableUriPermission(Uri.parse(value), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        for (UriPermission grant : resolver.getPersistedUriPermissions()) {
+            if (!grant.getUri().toString().equals(value)) continue;
+            int flags = (grant.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0)
+                | (grant.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+            resolver.releasePersistableUriPermission(Uri.parse(value), flags);
+            break;
+        }
     }
 
     private static Uri rootDocument(String value) {

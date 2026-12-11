@@ -79,23 +79,111 @@ outside Android.
 3. Return to the calculator. After the emulator finishes writing a snapshot, tap
    **Sync** to reread the selected snapshot, decode, and import boxes and party.
 
-**Sync replaces existing calculator collections**, including manual set/party
-edits, just like Import box. No JSON download or second import step is needed.
+**Sync replaces existing calculator collections**, including manual set edits,
+just like Import box, but **keeps your planned party** (order and held items)
+when every member is still owned in the save (party or PC, not an egg).
+Otherwise the save's party is used and the status explains why. Use
+**Sync (replace party)** to always take the save's party. If the save's party
+differs from the one last written by the Poké Center, a one-time warning is shown.
+No JSON download or second import step is needed.
 Nicknames become set names, with numbered duplicates. The richer game-state
 snapshot is retained in collection metadata for future planner integration;
 it does not hydrate the simulator. The app bundles the decoder's small lookup
 tables for the reference Run & Bun revision, not the ROM. Other ROM revisions or
 modified games are not verified; snapshot validation cannot identify every
-incompatible revision. The decoder's layout limits and unknown battle activity/phase
+incompatible revision. The decoder's layout limits and unknown battle phase
 still apply. Battery `.sav` files and `.jsN`
 previews are not snapshots.
 
+After Sync, the calculator selects the first undefeated trainer in the verified
+portion of the documented main-route order. Already defeated later trainers do
+not skip earlier undefeated encounters. This is a route-order recommendation,
+not proof of the next mechanically mandatory battle or current map position.
+When progression is unsupported, the current trainer is retained and the Sync
+status explains why. Writing the party back does not change trainer selection.
+
 Read/decode/conversion failures are reported without importing partial data.
-Missing or revoked documents require reselection in settings. Sync is manual,
-not a watcher or live emulator-memory connection. During Sync, snapshot bytes
+Missing or revoked documents require reselection in settings. Sync is manual
+unless the **Auto-load newer saves** feature switch is enabled (off by default):
+then, when you return to the calculator and the snapshot's timestamp/size changed,
+it syncs automatically (keeping the planned party). A failed decode leaves the
+calculator unchanged and is retried on the next return. It is not a watcher or
+live emulator-memory connection. During Sync, snapshot bytes
 are not uploaded,
 cached in web storage, bundled in the APK, or written to an intermediate file.
 No ROM is read during Sync.
+
+## Sync the party back to the game
+
+The **App** section has a Pokemon Center-style **Sync party to game** button,
+immediately left of **Report bug**. Arrange the visible party in the desired order,
+then use this button. The intended loop is: beat a trainer, save in the emulator,
+plan the next fight here, tap the Poké Center, then reload in the emulator.
+If the snapshot is newer than the calculator's (for example, you saved after a
+battle), it is synced first, keeping the planned party, and then written. If the
+planned party can no longer be kept, the newer save is synced but nothing is written. If the
+snapshot folder was connected by an older APK, reconnect it in App settings to
+grant write access. Legacy single-file connections cannot create a sibling backup.
+
+The writer moves existing Pokemon between the party and PC without duplicating
+them, preferring vacated PC slots for displaced party members. It applies held
+items from the saved sets (and the current item control for the selected party
+member), balancing changes against the bag and selected Pokemon's held items.
+Unrelated boxed Pokemon and their items are untouched. Missing items, full
+PC/bag storage, unsupported items and ambiguous Pokemon identities stop the write.
+Imported mega-form aliases refer to the same original Pokemon, not a second copy.
+
+The temporary `POKECENTER_NICKNAME_OVERRIDE.enabled` switch in
+`src/exporter/run-and-bun/pokecenter-nicknames.ts` is currently enabled.
+It renames the written party, in visible party order, to `Baby`, `2`, `Coming`,
+`June`, `2027`, `!` (using only occupied slots). Boxed Pokemon are not renamed.
+Set the switch to `false` to preserve nicknames. For removal, delete that module
+and its import/call in `party-writer.ts`, along with its focused tests and this
+paragraph. Calculator collection names stay unchanged until the next regular Sync.
+
+Only the selected player Pokemon's displayed current HP and major status are
+copied (also after syncing a newer save). Other new party members receive full HP
+and cleared status. **Writing never revives a Pokemon:** a fainted party member
+stays at 0 HP and a warning is shown. Pokemon withdrawn from the PC are assumed alive
+(Gen 3 box records do not store HP). Moves, PP,
+stats, level, experience, IVs/EVs and all other stored attributes are preserved;
+boxed Pokemon's party-only stats are derived using the decoder's withdrawal
+conversion. Edited calculator stats/levels are not written; HP exceeding the
+original Pokemon's maximum is rejected.
+
+The button is disabled without write access. Snapshots saved during battle, or
+with an unavailable timestamp, are rejected. The file is read fresh on every tap,
+and its timestamp **and SHA-256** are checked again before writing. Native storage creates or replaces the exact sibling
+`<filename.ext>.bak`, verifies its bytes, then rechecks the snapshot revision before
+overwriting. A failed backup leaves the snapshot untouched. A failed/unconfirmed
+overwrite reports the backup's name instead of reporting success. Successful writes
+are reread and verified without discarding calc edits.
+
+Documented no-healing/no-Pokemon-Center gauntlets are marked in trainer metadata;
+selecting one in the calculator disables party write-back. Snapshot trainer-defeat
+flags (from the freshly read save) also block write-back when they establish an unfinished mapped gauntlet,
+even if a different trainer is selected in the calculator. This is conservative
+completion evidence, not proof of actual gauntlet entry/exit or map position.
+
+**Pause the emulator while writing, then reload the updated snapshot before
+continuing play.** This does not change the emulator's already-running memory or
+battery `.sav`. With the **Stamp save-state screenshots** feature switch (on by
+default, requires APK 0.3.0 / versionCode 3), the paired `.js0` screenshot (a
+240×160 JPEG) is re-encoded with the app icon in its bottom-right corner after a
+verified write, so the edited save is recognizable in the emulator. The screenshot
+has no backup; a stamping failure is only a warning. Android document providers do not offer an atomic
+compare-and-swap against an external emulator writer; the revision checks and backup
+reduce that risk but cannot eliminate a concurrent write after the final check.
+
+## Feature switches
+
+**App settings → Feature switches** lists optional behaviour, stored per device in
+`localStorage` (`featureSwitches`). Switches are defined in
+`src/extensions/feature-switches.ts` with a default and an optional
+`minApkVersion` (Android `versionCode`). On an older APK, or in a browser, such a
+switch resolves to disabled and is greyed out with the required version. Gate on
+`versionCode` rather than `nativeCompatibility`, which must match exactly for web
+updates.
 
 ## Bug reports (Android and browser)
 
@@ -153,9 +241,10 @@ network/signature/download failures leave it intact and appear in settings.
 Automatic checks run once per activity lifetime, not continuously in the
 background; there is no mobile-data restriction.
 
-This APK supports native compatibility generation 2, which adds the startup
-acknowledgement contract. Earlier generation-1 web releases are intentionally
-rejected. Merge this change and wait for its generation-2 web release before
+This APK supports native compatibility generation 3, which adds guarded snapshot
+party writes and writable folder grants, while retaining startup acknowledgement.
+Earlier-generation web releases are intentionally rejected. Merge this change and
+wait for its generation-3 web release before
 expecting a successful update check. Native changes, pinned-key changes, or
 incompatible web changes still need a new APK. Installing a new APK discards
 downloaded web versions in favor of its bundled assets; imported collections

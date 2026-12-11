@@ -5,6 +5,7 @@ import { readPokemon } from './pokemon';
 import { RunAndBunData } from './game-data';
 import { REFERENCE_ROM_SHA256 } from './tables';
 import type { GameStateSnapshot, SnapshotPokemon } from './types';
+import {readRunAndBunProgress} from './progress';
 
 const POCKETS = [
   { id: 1, name: 'general', offset: 0x4E8, capacity: 130 },
@@ -83,20 +84,21 @@ export function decodeRunAndBunMemory(
     schemaVersion: 1, game: 'run-and-bun',
     source: { ...source, format: 'john-gba-v10', gameDataRomSha256: REFERENCE_ROM_SHA256 },
     coverage: {
-      party: 'decoded', boxes: 'decoded', bag: 'decoded', progress: 'not-decoded',
-      battle: 'partial-memory-with-unverified-activity-and-phase',
+      party: 'decoded', boxes: 'decoded', bag: 'decoded', progress: 'trainer-defeat-flags-only',
+      battle: 'partial-memory-with-unverified-phase',
     },
     limitations: [
       'This decoder uses bundled tables for the supported Run & Bun revision and John GBA format-10 layout; other revisions are not verified.',
-      'Battle activity and snapshot phase are not decoded. Battle memory may be stale outside battle.',
+      'Battle activity uses the main inBattle flag; snapshot phase is not decoded. Other battle memory may be stale outside battle.',
       'Current-turn protection, all status masks, delayed effects, suppression and consumption are not fully decoded.',
       'Side and field timer meanings are ROM-traced; nonzero samples have not all been verified.',
       'AI scores may be uncomputed or stale; the RNG seed does not predict the next decision.',
       'Opponent party PP is preserved, but its maximum is not inferred from stored PP Ups.',
       'Box HP and status describe verified withdrawal conversion, not PC access legality or a PP refill.',
-      'Progress, encounter limits and individual Nuzlocke eligibility are not inferred.',
+      'Trainer defeat flags are decoded; story gating, gauntlet entry/exit, encounter limits and individual Nuzlocke eligibility are not inferred.',
     ],
     player: { party, boxes, currentBox, bag, itemTotals: Array.from(totals.values()).sort((a, b) => a.item.id - b.item.id) },
+    progress: readRunAndBunProgress(memory),
     battleMemory: readBattleMemory(memory, data),
   };
 }

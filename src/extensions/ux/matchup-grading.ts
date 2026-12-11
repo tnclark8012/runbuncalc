@@ -44,16 +44,19 @@ export function gradeMatchup(gen: Generation, player: Pokemon, cpu: Pokemon, fie
 	const speed: SpeedTier = playerSpeed > cpuSpeed ? 'F' : playerSpeed < cpuSpeed ? 'S' : 'T';
 
 	const playerSwitchingIn = !options.cpuIsLead;
-	const simulator = new BattleSimulator(gen, withGutsActivated(player), cpu.clone(), field);
+	const simulator = new BattleSimulator(gen, withGutsActivated(player), withoutOrbStatus(cpu), field);
 	const result = simulator.getResult({ playerSwitchingIn });
 	const playerWon = result.winner.equals(player);
 	// Switching in only gives the CPU a free hit, so only later turns are contested.
 	const contestedTurns = playerSwitchingIn ? result.turnOutcomes.slice(1) : result.turnOutcomes;
 
+	// A slower Pokemon can survive the switch-in hit and still faint before acting; that's a 2HKO, not an OHKO.
+	const cpuHits = result.turnOutcomes.reduce((hits, turn) => hits + turn.actions.filter(a => !a.attacker.equals(player)).length, 0);
+
 	let code: MatchupResultCode;
 	if (contestedTurns.length <= 1) {
 		if (!playerWon)
-			code = MatchupResultCode.GetsOneHitKOd;
+			code = cpuHits <= 1 ? MatchupResultCode.GetsOneHitKOd : MatchupResultCode.Neutral;
 		else
 			code = contestedTurns[0]?.actions[0]?.attacker.equals(player) ? MatchupResultCode.SwitchAndFastKO : MatchupResultCode.SwitchAndGetOneHitKO;
 	}
@@ -69,6 +72,17 @@ function withGutsActivated(player: Pokemon): Pokemon {
 	const clone = player.clone();
 	if (clone.hasAbility('Guts') && !clone.status)
 		clone.status = 'brn';
+	return clone;
+}
+
+/**
+ * The calc auto-applies a status orb's status, but the orb only activates at the end of the
+ * holder's first turn out, so its first attack isn't boosted (e.g. by Guts or Facade).
+ */
+function withoutOrbStatus(pokemon: Pokemon): Pokemon {
+	const clone = pokemon.clone();
+	if ((clone.hasItem('Flame Orb') && clone.hasStatus('brn')) || (clone.hasItem('Toxic Orb') && clone.hasStatus('tox')))
+		clone.status = '';
 	return clone;
 }
 

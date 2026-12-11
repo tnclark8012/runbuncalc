@@ -16,3 +16,5 @@ dt { font-weight: bold; }
   .save-state-tile { gap: .5rem; flex-wrap: wrap; }
   .save-state-tile img, .save-state-preview-error { width: 6rem; }
 }
+.feature-switch label { font-weight: bold; }
+.feature-switch p { margin: .25rem 0 1rem; }

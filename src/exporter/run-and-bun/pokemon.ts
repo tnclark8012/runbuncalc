@@ -3,7 +3,7 @@ import { SnapshotMemory } from './memory';
 import { RunAndBunData } from './game-data';
 import type { PokemonLocation, SnapshotPokemon, Stats } from './types';
 
-const ORDERS = [
+export const POKEMON_SUBSTRUCTURE_ORDERS = [
   [0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 1, 3], [0, 3, 1, 2], [0, 2, 3, 1], [0, 3, 2, 1],
   [1, 0, 2, 3], [1, 0, 3, 2], [2, 0, 1, 3], [3, 0, 1, 2], [2, 0, 3, 1], [3, 0, 2, 1],
   [1, 2, 0, 3], [1, 3, 0, 2], [2, 1, 0, 3], [3, 1, 0, 2], [2, 3, 0, 1], [3, 2, 0, 1],
@@ -28,7 +28,7 @@ export function readPokemon(
   if (checksum !== memory.u16(address + 28)) {
     throw new Error(`Pokemon checksum failed at ${JSON.stringify(location)}.`);
   }
-  const order = ORDERS[personality % 24];
+  const order = POKEMON_SUBSTRUCTURE_ORDERS[personality % 24];
   const growth = order[0] * 12;
   const attacks = order[1] * 12;
   const ev = order[2] * 12;
