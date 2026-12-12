@@ -162,6 +162,54 @@ Ability: Hyper Cutter
       });
   });
 
+  describe('Sleep moves', () => {
+    const salazzle = () => importTeam(`
+Salazzle
+Level: 32
+Bold Nature
+Ability: Corrosion
+IVs: 27 HP / 3 Atk / 29 Def / 16 SpA / 12 SpD / 14 Spe
+- Flame Burst
+- Venoshock
+- Toxic
+- Dragon Rage
+`)[0];
+
+    it('Orbeetle can use Hypnosis when it sees no kill', () => {
+      const [Orbeetle] = OpposingTrainer('Psychic Brandi & Aisha');
+      const actions = getCpuActionsFor1v1(Orbeetle, salazzle());
+
+      // Psychic: +6 (80%) / +8 (20%). Hypnosis: +6 (75%) / +7 (25%).
+      // Psychic: 20% + 80% * 75% / 2 = 50%. Hypnosis: 80% * 25% + 80% * 75% / 2 = 50%.
+      expect(actions.map(a => a.type === 'move' && a.move.move.name).sort()).toEqual(['Hypnosis', 'Psychic']);
+      const hypnosis = actions.find(a => a.type === 'move' && a.move.move.name === 'Hypnosis')!;
+      expect(hypnosis.probability).toBeCloseTo(0.5, 5);
+    });
+
+    it('is never used when the target already has a status', () => {
+      const [Orbeetle] = OpposingTrainer('Psychic Brandi & Aisha');
+      const player = salazzle();
+      player.status = 'brn';
+      const actions = getCpuActionsFor1v1(Orbeetle, player);
+      expect(actions.find(a => a.type === 'move' && a.move.move.name === 'Hypnosis')).toBeUndefined();
+    });
+
+    it('is never used when the target cannot fall asleep', () => {
+      const [Orbeetle] = OpposingTrainer('Psychic Brandi & Aisha');
+      const player = salazzle();
+      player.ability = 'Insomnia' as any;
+      const actions = getCpuActionsFor1v1(Orbeetle, player);
+      expect(actions.find(a => a.type === 'move' && a.move.move.name === 'Hypnosis')).toBeUndefined();
+    });
+
+    it('is not chosen when the AI sees a kill', () => {
+      const [Orbeetle] = OpposingTrainer('Psychic Brandi & Aisha');
+      const player = salazzle().clone({ curHP: 1 });
+      const actions = getCpuActionsFor1v1(Orbeetle, player);
+      expect(actions.find(a => a.type === 'move' && a.move.move.name === 'Hypnosis')).toBeUndefined();
+    });
+  });
+
   it("Starly v. Carvanha - calculateCpuMove doesn't give a chance to moves that are never the highest", () => {
     const { Starly } = getBox();
     const [Carvanha,,] = OpposingTrainer('Team Aqua Grunt Petalburg Woods');
