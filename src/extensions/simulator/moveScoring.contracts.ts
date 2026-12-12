@@ -84,6 +84,8 @@ export interface CPUMoveConsideration extends MoveConsideration {
 	aiOutdamagesPlayer: boolean;
 	lastTurnCPUMove: Move | undefined;
 	aiMonFirstTurnOut: boolean;
+	/** Whether any of the AI mon's damaging moves KO the player mon with the current damage rolls */
+	aiCanKOPlayer: boolean;
 	field: Field
 }
 

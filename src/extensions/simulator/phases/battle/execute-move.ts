@@ -181,9 +181,13 @@ function getStatusAfterHit(attacker: Pokemon, defender: Pokemon, moveResult: Mov
 	
 	switch (moveResult.move.name) {
 		case 'Sleep Powder':
+		case 'Spore':
 		case 'Dark Void':
 		case 'Hypnosis':
 		case 'Lovely Kiss':
+		case 'Sing':
+		case 'Grass Whistle':
+			return 'slp';
 		case 'Will-O-Wisp':
 			notImplemented(moveResult.move.name);
 		case 'Poison Powder':
