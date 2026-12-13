@@ -5,7 +5,7 @@ import {
 } from '@smogon/calc';
 import { usingHeuristics } from '../../../configuration';
 import { importTeam } from '../../helper';
-import { createMove } from '../../moveScoring';
+import { calculateAllMoves, createMove, toMoveResults } from '../../moveScoring';
 import { BattleFieldState, CpuTrainer, PlayerTrainer, PokemonPosition, Trainer } from '../../moveScoring.contracts';
 import { inGen } from '../../test-helper';
 import { executeSwitch } from '../switching/execute-switch';
@@ -89,6 +89,36 @@ Level: 100
 - Splash`);
       state.player.active[0].pokemon = ground;
       state.cpu.active[0].recordMove('Discharge');
+      state = turn(state);
+      expect(state.cpu.active[0].lastMove).toBeUndefined();
+    });
+
+    it('applies the streak to planned player moves and the AI estimate of those moves', () => {
+      const initial = battle();
+      let state = new BattleFieldState(
+        new PlayerTrainer([initial.cpu.active[0]], []),
+        new CpuTrainer([initial.player.active[0]], []),
+        new Field());
+      const first = turn(state, 'Discharge');
+      const player = first.player.active[0];
+      const cpu = first.cpu.active[0];
+      const predicted = toMoveResults(calculateAllMoves(player.pokemon.gen, player.pokemon, cpu.pokemon, first.playerField, player))[0];
+      expect(predicted.move.timesUsedWithMetronome).toBe(1);
+      const hp = cpu.pokemon.curHP();
+      state = turn(first, 'Discharge');
+      expect(hp - state.cpu.active[0].pokemon.curHP()).toBe(predicted.lowestRollPerHitDamage[0]);
+      expect(state.player.active[0].lastMove?.consecutiveUses).toBe(2);
+    });
+
+    it('does not boost a Pokémon without Metronome and resets a first-turn-only move that fails', () => {
+      let state = battle();
+      state.cpu.active[0].pokemon.item = undefined;
+      const before = calculateCpuMoveResults(state, state.cpu.active[0], state.player.active[0])[0];
+      state = turn(state);
+      const after = calculateCpuMoveResults(state, state.cpu.active[0], state.player.active[0])[0];
+      expect(after.highestRollPerHitDamage).toEqual(before.highestRollPerHitDamage);
+      state.cpu.active[0].pokemon.moves = [Move('Fake Out').name];
+      state.cpu.active[0].firstTurnOut = false;
       state = turn(state);
       expect(state.cpu.active[0].lastMove).toBeUndefined();
     });
