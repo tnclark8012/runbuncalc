@@ -28,7 +28,7 @@ inGen(RunAndBun, ({gen, calculate, Pokemon, Move}) => {
         new Field({ gameType: 'Doubles' }));
       const action: MoveAction = { type: 'move', pokemon: emolga,
         move: { move: createMove(emolga, 'Discharge'), target: { type: 'opponent', slot: 0 } } };
-      const outcome = executeMoveOnState(state, state.player, action).outcome;
+      const outcome = executeMoveOnState(state, state.player, action)[0].outcome;
       expect(outcome.cpu.active.map(p => p.pokemon.boosts.spa)).toEqual([1, 1]);
       expect(outcome.player.active[1].pokemon.curHP()).toBe(30 + Math.floor(lanturn.maxHP() / 4));
       expect(state.cpu.active[0].pokemon.boosts.spa).toBe(0);
@@ -51,7 +51,7 @@ inGen(RunAndBun, ({gen, calculate, Pokemon, Move}) => {
         new Field({ gameType: 'Doubles' }));
       const action: MoveAction = { type: 'move', pokemon: attacker,
         move: { move: createMove(attacker, move), target: { type: 'opponent', slot: 0 } } };
-      const outcome = executeMoveOnState(state, state.player, action).outcome;
+      const outcome = executeMoveOnState(state, state.player, action)[0].outcome;
       expect(outcome.player.active[1].pokemon.boosts.spa).toBe(1);
       expect(outcome.cpu.active[0].pokemon.curHP()).toBe(intended.curHP());
       expect(outcome.cpu.active[1].pokemon.boosts.spa).toBe(0);
@@ -65,7 +65,7 @@ inGen(RunAndBun, ({gen, calculate, Pokemon, Move}) => {
         new Trainer('CPU', [new PokemonPosition(target)], []), new Field());
       const action: MoveAction = { type: 'move', pokemon: attacker,
         move: { move: createMove(attacker, 'Ice Beam'), target: { type: 'opponent', slot: 0 } } };
-      const outcome = executeMoveOnState(state, state.player, action).outcome;
+      const outcome = executeMoveOnState(state, state.player, action)[0].outcome;
       expect(outcome.player.active[0].pokemon.boosts.spa).toBe(2);
       expect(outcome.cpu.active[0].pokemon.curHP()).toBeLessThan(target.curHP());
     });
@@ -79,7 +79,7 @@ inGen(RunAndBun, ({gen, calculate, Pokemon, Move}) => {
         new Trainer('CPU', [new PokemonPosition(target)], []), new Field({ gameType: 'Doubles' }));
       const action: MoveAction = { type: 'move', pokemon: attacker,
         move: { move: createMove(attacker, 'Discharge'), target: { type: 'opponent', slot: 0 } } };
-      const outcome = executeMoveOnState(state, state.player, action).outcome;
+      const outcome = executeMoveOnState(state, state.player, action)[0].outcome;
       expect(outcome.cpu.active[0].pokemon.curHP()).toBeLessThan(target.curHP());
       expect(outcome.player.active[0].pokemon.curHP()).toBe(attacker.curHP() - Math.floor(attacker.maxHP() / 10));
     });
@@ -94,7 +94,7 @@ inGen(RunAndBun, ({gen, calculate, Pokemon, Move}) => {
         new Field({ gameType: 'Doubles' }));
       const action: MoveAction = { type: 'move', pokemon: attacker,
         move: { move: createMove(attacker, 'Discharge'), target: { type: 'opponent', slot: 0 } } };
-      expect(executeMoveOnState(state, state.player, action).outcome.player.active[0].pokemon.boosts.spe).toBe(-2);
+      expect(executeMoveOnState(state, state.player, action)[0].outcome.player.active[0].pokemon.boosts.spe).toBe(-2);
     });
 
     afterEach(() => {
@@ -154,8 +154,8 @@ Ability: ${options.ability || 'Natural Cure'}
         action: { type: 'move', pokemon: ally, probability: 1,
           move: { move: createMove(ally, 'Tackle'), target: { type: 'opponent', slot: 0 } } }
       };
-      expect(executeMoveOnState(state, state.player, action, [pending]).outcome.player.active[1].volatileStatus?.flinched).toBe(true);
-      expect(executeMoveOnState(state, state.player, action, []).outcome.player.active[1].volatileStatus?.flinched).toBeUndefined();
+      expect(executeMoveOnState(state, state.player, action, [pending])[0].outcome.player.active[1].volatileStatus?.flinched).toBe(true);
+      expect(executeMoveOnState(state, state.player, action, [])[0].outcome.player.active[1].volatileStatus?.flinched).toBeUndefined();
     });
 
     test('planned Fake Out fails after the first turn', () => {
@@ -218,6 +218,27 @@ Level: 50
       });
       const result = runTurn(state)[0].state;
       expect(result.cpu.active[0].volatileStatus).toEqual({ berryConsumed: true });
+    });
+
+    test.each([
+      { status: 'par' as const, expectedProbabilities: [0.25, 0.75], blockedText: 'fully paralyzed' },
+      { status: 'frz' as const, expectedProbabilities: [0.2, 0.8], blockedText: 'frozen solid' }
+    ])('$status branches whether the Pokémon can act', ({ status, expectedProbabilities, blockedText }) => {
+      const state = statusScenario(status);
+      const results = determineMoveOrderAndExecute(state);
+
+      expect(results.map(result => result.probability).sort()).toEqual(expectedProbabilities.sort());
+      expect(results.some(result => result.history.some(entry => entry.description.includes(blockedText)))).toBe(true);
+    });
+
+    test('tracks sleep turns and prevents actions until waking', () => {
+      const state = statusScenario('slp');
+      const results = determineMoveOrderAndExecute(state);
+
+      expect(results).toHaveLength(3);
+      expect(results.map(result => result.probability)).toEqual([1 / 3, 1 / 3, 1 / 3]);
+      expect(results.every(result => result.history.some(entry => entry.description.includes('fast asleep')))).toBe(true);
+      expect(results.map(result => result.state.cpu.active[0].volatileStatus?.sleepTurns).sort()).toEqual([1, 2, 3]);
     });
 
     it('generateAllActionCombinations', () => {
@@ -291,6 +312,34 @@ IVs: 24 HP / 10 Atk / 21 Def / 16 SpA / 28 SpD / 18 Spe
 });
   });
 });
+
+function statusScenario(status: 'par' | 'slp' | 'frz'): BattleFieldState {
+  const [player, cpu] = importTeam(`
+Pikachu
+Level: 50
+Ability: Lightning Rod
+- Tackle
+
+Snorlax
+Level: 50
+Ability: Immunity
+- Tackle
+`);
+  cpu.status = status;
+  const state = new BattleFieldState(
+    new PlayerTrainer([new PokemonPosition(player, true)], []),
+    new CpuTrainer([new PokemonPosition(cpu, true)], []),
+    new Field()
+  );
+  Heuristics.playerActionProvider = new PlannedPlayerActionProvider([[attack(player, 'Tackle')]]);
+  jest.spyOn(cpuSelection, 'getCpuPossibleActions').mockImplementation((_state, position) => [{
+    type: 'move',
+    pokemon: position.pokemon,
+    probability: 1,
+    move: { move: createMove(position.pokemon, 'Tackle'), target: { type: 'opponent', slot: 0 } }
+  }]);
+  return state;
+}
 
 function generateEqualLikelyhoodActions(trainer: Trainer, pokemon: Pokemon, targets: Pokemon[]): PossibleTrainerAction[] {
     let possibleActions: PossibleTrainerAction[] = [];
