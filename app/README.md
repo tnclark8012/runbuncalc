@@ -134,10 +134,10 @@ PC/bag storage, unsupported items and ambiguous Pokemon identities stop the writ
 Imported mega-form aliases refer to the same original Pokemon, not a second copy.
 
 The temporary `POKECENTER_NICKNAME_OVERRIDE.enabled` switch in
-`src/exporter/run-and-bun/pokecenter-nicknames.ts` is currently enabled.
-It renames the written party, in visible party order, to `Baby`, `2`, `Coming`,
+`src/exporter/run-and-bun/pokecenter-nicknames.ts` is currently disabled, preserving
+original nicknames. When enabled, it renames the written party, in visible party order, to `Baby`, `2`, `Coming`,
 `June`, `2027`, `!` (using only occupied slots). Boxed Pokemon are not renamed.
-Set the switch to `false` to preserve nicknames. For removal, delete that module
+Set the switch to `true` to enable renaming. For removal, delete that module
 and its import/call in `party-writer.ts`, along with its focused tests and this
 paragraph. Calculator collection names stay unchanged until the next regular Sync.
 

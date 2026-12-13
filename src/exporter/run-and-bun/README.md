@@ -165,9 +165,9 @@ maps generated calculator set names (including mega aliases) back to those pairs
 Duplicate/missing identities, duplicate party entries, invalid HP/status, missing
 items and insufficient PC/bag capacity are explicit errors.
 
-The temporary nickname override in `pokecenter-nicknames.ts` is enabled: written
-party slots become `Baby`, `2`, `Coming`, `June`, `2027`, `!`. Disabling
-`POKECENTER_NICKNAME_OVERRIDE.enabled` preserves original nickname bytes.
+The temporary nickname override in `pokecenter-nicknames.ts` is disabled, preserving
+original nickname bytes. Enabling `POKECENTER_NICKNAME_OVERRIDE.enabled` makes written
+party slots become `Baby`, `2`, `Coming`, `June`, `2027`, `!`.
 Pokemon remaining in the PC are never renamed.
 
 Only party/PC placement, held items and their encrypted bag quantities, and the

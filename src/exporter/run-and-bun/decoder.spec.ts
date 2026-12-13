@@ -161,6 +161,11 @@ describe('Run & Bun John GBA decoder', () => {
     expect(battle.opponentParty[0].moves[0]).toMatchObject({ pp: 56, maxPp: null });
   });
     describe('snapshot party write-back', () => {
+      const nicknameOverrideEnabled = POKECENTER_NICKNAME_OVERRIDE.enabled;
+      afterEach(() => {
+        POKECENTER_NICKNAME_OVERRIDE.enabled = nicknameOverrideEnabled;
+      });
+
       function request(bytes: Uint8Array): PartyWriteRequest {
         const snapshot = decodeRunAndBunMemory(bytes);
         return {
@@ -170,6 +175,7 @@ describe('Run & Bun John GBA decoder', () => {
       }
 
       it.each([1, 3, 6])('temporarily renames a party of %i in requested slot order without renaming boxed Pokemon', count => {
+        POKECENTER_NICKNAME_OVERRIDE.enabled = true;
         const f = fixture();
         for (let slot = 0; slot < 6; slot++) {
           f.writePokemon(PARTY + slot * 100, slot);
@@ -198,6 +204,7 @@ describe('Run & Bun John GBA decoder', () => {
       });
 
       it('reassigns the temporary nicknames by slot after reordering an already renamed party', () => {
+        POKECENTER_NICKNAME_OVERRIDE.enabled = true;
         const f = fixture();
         const before = decodeRunAndBunMemory(f.bytes);
         const members = [before.player.party[0], before.player.boxes[2].pokemon[0]];
@@ -210,20 +217,14 @@ describe('Run & Bun John GBA decoder', () => {
         expect(after.player.party.map(mon => mon.identity)).toEqual(members.map(mon => mon.identity).reverse());
       });
 
-      it('preserves original nickname bytes when the temporary feature switch is disabled', () => {
-        const enabled = POKECENTER_NICKNAME_OVERRIDE.enabled;
-        POKECENTER_NICKNAME_OVERRIDE.enabled = false;
-        try {
-          const f = fixture();
-          const before = decodeRunAndBunMemory(f.bytes);
-          const members = [before.player.boxes[2].pokemon[0], before.player.party[0]];
-          const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {
-            party: members.map(mon => ({identity: mon.identity, item: mon.heldItem!.name})), selected: null,
-          }));
-          expect(after.player.party.map(mon => mon.rawRecord.slice(8, 18))).toEqual(members.map(mon => mon.rawRecord.slice(8, 18)));
-        } finally {
-          POKECENTER_NICKNAME_OVERRIDE.enabled = enabled;
-        }
+      it('preserves original nickname bytes by default', () => {
+        const f = fixture();
+        const before = decodeRunAndBunMemory(f.bytes);
+        const members = [before.player.boxes[2].pokemon[0], before.player.party[0]];
+        const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {
+          party: members.map(mon => ({identity: mon.identity, item: mon.heldItem!.name})), selected: null,
+        }));
+        expect(after.player.party.map(mon => mon.rawRecord.slice(8, 18))).toEqual(members.map(mon => mon.rawRecord.slice(8, 18)));
       });
 
       it('uses the main activity bit, not stale battlers, battle flags, or other main flags', () => {
