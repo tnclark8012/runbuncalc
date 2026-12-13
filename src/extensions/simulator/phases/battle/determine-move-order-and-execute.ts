@@ -72,7 +72,7 @@ export function determineMoveOrderAndExecute(state: BattleFieldState): PossibleB
                 log.push({ action: updatedAction, description: `${actor} flinched and couldn't move!` });
             }
             else {
-                let executionResult = executeMoveOnState(newState,  newState.getTrainer(updatedAction.trainer), updatedAction.action as MoveAction);
+                let executionResult = executeMoveOnState(newState,  newState.getTrainer(updatedAction.trainer), updatedAction.action as MoveAction, moves);
                 newState = executionResult.outcome;
                 log.push(...executionResult.log);
             }
@@ -173,7 +173,7 @@ function getPossibleActionsForAllSlots(state: BattleFieldState): Array<PossibleT
     return possibleActionsByPokemon;
 }
 
-export function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: MoveAction): { outcome: BattleFieldState, log: ActionLogEntry[]} {
+export function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: MoveAction, pendingMoves: PossibleTrainerAction[] = []): { outcome: BattleFieldState, log: ActionLogEntry[]} {
     let newState = state.clone();
 
     let target = action.move.target;
@@ -184,6 +184,14 @@ export function executeMoveOnState(state: BattleFieldState, trainer: Trainer, ac
     let actingPosition = actingTrainer.getActivePokemon(action.pokemon);
     let actingPokemon = actingPosition!.pokemon;
     const moveName = action.move.move.name;
+
+    if (moveName === 'Fake Out' && !actingPosition!.firstTurnOut) {
+        const description = `${trainer.name}'s ${actingPosition} used ${moveName}, but it failed!`;
+        return {
+            outcome: newState,
+            log: [{ action: { trainer, pokemon: actingPosition!, action: { ...action, probability: -1 }, slot: { slot: target.slot } }, description }]
+        };
+    }
     
     // Check if this is a two-turn move
     if (isTwoTurnMove(moveName)) {
@@ -261,7 +269,11 @@ export function executeMoveOnState(state: BattleFieldState, trainer: Trainer, ac
         if (defenderHadBerry && !hasBerry(executionResult.defender)) {
             defenderPosition.volatileStatus = { ...defenderPosition.volatileStatus, berryConsumed: true };
         }
-        if (move.name === 'Fake Out') {
+        const defenderTrainer = actingTrainer.active.includes(defenderPosition) ? actingTrainer : opponent;
+        const targetHasPendingMove = pendingMoves.some(pending => pending.trainer.equals(defenderTrainer) &&
+            pending.pokemon.pokemon.equals(defender));
+        if (move.name === 'Fake Out' && targetHasPendingMove && executionResult.didDamage &&
+            !defender.hasAbility('Inner Focus', 'Shield Dust')) {
             defenderPosition.volatileStatus = { ...defenderPosition.volatileStatus, flinched: true };
         }
         descriptions.push(`${defender.name} (${defender.curHP()}/${defender.maxHP()} -> ${executionResult.defender.curHP()}/${executionResult.defender.maxHP()})`);

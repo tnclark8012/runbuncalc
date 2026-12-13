@@ -82,7 +82,7 @@ function getPossibleMovesByPokemon(state: BattleFieldState, playerPokemon: Pokem
 
 function getPlayerPossibleActionsAgainstTarget(state: BattleFieldState, playerPokemon: PokemonPosition, target: PokemonPosition, targetSlot: TargetSlot): Array<ScoredPossibleAction> {
     let scores = getMoveScoresAgainstTarget(state, playerPokemon, target, targetSlot)
-        .filter(ms => ms.finalScore > 0);
+        .filter(ms => ms.finalScore > 0 && (playerPokemon.firstTurnOut || ms.move.move.name !== 'Fake Out'));
 
     return scores.map<ScoredPossibleAction>((score: MoveScore) => {
         return ({

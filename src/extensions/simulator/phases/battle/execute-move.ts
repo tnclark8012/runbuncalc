@@ -12,10 +12,10 @@ export interface SpreadMoveState {
 	attackerMoveEffectApplied: boolean;
 }
 
-export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon };
-export function executeMove(attacker: Pokemon, defender: Pokemon, move: string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon };
-export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy, spread: SpreadMoveState): { attacker: Pokemon, defender: Pokemon };
-export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy, spread?: SpreadMoveState): { attacker: Pokemon, defender: Pokemon } {
+export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon, didDamage: boolean };
+export function executeMove(attacker: Pokemon, defender: Pokemon, move: string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon, didDamage: boolean };
+export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy, spread: SpreadMoveState): { attacker: Pokemon, defender: Pokemon, didDamage: boolean };
+export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy, spread?: SpreadMoveState): { attacker: Pokemon, defender: Pokemon, didDamage: boolean } {
 	const move = typeof moveOrMoveName === 'string' ? createMove(attacker, moveOrMoveName) : moveOrMoveName;
 
 	attacker = attacker.clone();
@@ -23,14 +23,15 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 	
 	let moveResult = calculateMoveResult(attacker, defender, move, field, attackerRng);
 	if (field.defenderSide.isProtected && !move.breaksProtect && !move.isZ && !attacker.isDynamaxed &&
-		!(attacker.hasAbility('Unseen Fist') && move.flags.contact)) return { attacker, defender };
+		!(attacker.hasAbility('Unseen Fist') && move.flags.contact)) return { attacker, defender, didDamage: false };
 	if (applyAbsorbAbility(attacker, defender, moveResult.move, field)) {
-		return { attacker, defender };
+		return { attacker, defender, didDamage: false };
 	}
 	let attackerHp = attacker.curHP();
 	let defenderHp = defender.curHP();
 	let defenderMaxHP = defender.maxHP();
 	let attackerMaxHP = attacker.maxHP();
+	let didDamage = false;
 
 	for (let i = 0; i < attackerRng.getHits(moveResult); i++) {
 		if (attacker.hasAbility('Libero') || attacker.hasAbility('Protean'))
@@ -45,6 +46,7 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 		const moveRecoilPerHit = getPerHitMoveRecoil(attacker, defender, moveResult);
 		const damagePerHit = attackerRng.getDamageRollPerHit(moveResult);
 		if (spread && damagePerHit[i] > 0) spread.didDamage = true;
+		didDamage ||= damagePerHit[i] > 0;
 		const abilityRecoilPerHit = getPerHitAbilityRecoil(attacker, moveResult.move, defender);
 		const statusAfterHit = getStatusAfterHit(attacker, defender, moveResult, attackerRng);
 		defenderHp = getHPAfterDamage(defender, defenderHp, defenderMaxHP, damagePerHit[i]);
@@ -69,7 +71,7 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 
 	defender = defender.clone({ curHP: defenderHp});
 	
-	return { attacker, defender };
+	return { attacker, defender, didDamage };
 }
 
 export function finishSpreadMove(attacker: Pokemon, move: Move, spread: SpreadMoveState): Pokemon {
