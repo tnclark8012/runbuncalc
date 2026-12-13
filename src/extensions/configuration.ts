@@ -19,6 +19,8 @@ export interface RNGStrategy {
     doesAttackingStatusProc(moveResult: MoveResult): boolean;
     doesAttackingAbilityProc(moveResult: MoveResult): boolean;
     doesAbilityProcAsDefender(defender: Pokemon, moveResult: MoveResult): boolean;
+    doesAttackingFlinchProc?(moveResult: MoveResult): boolean;
+    getDefenderStatusEffect?(defender: Pokemon, moveResult: MoveResult): Pokemon['status'];
     getDamageRollPerHit(moveResult: MoveResult): number[];
     getHits(moveResult: MoveResult): number;
     willMoveCrit(move: Move): boolean;
@@ -33,6 +35,7 @@ export const playerRng: RNGStrategy = {
     doesAttackingStatusProc: (m) => false,
     doesAttackingAbilityProc: () => false,
     doesAbilityProcAsDefender: () => false,
+    doesAttackingFlinchProc: () => false,
     getDamageRollPerHit: (r) => r.lowestRollPerHitDamage,
     getHits: (r) => r.move.hits,
     willMoveCrit: (move) => move.isCrit
@@ -42,6 +45,7 @@ export const cpuRng: RNGStrategy = {
     doesAttackingStatusProc: (m) => true,
     doesAttackingAbilityProc: () => true,
     doesAbilityProcAsDefender: (defender, moveResult) => true,
+    doesAttackingFlinchProc: () => true,
     getDamageRollPerHit: (r) => r.highestRollPerHitDamage,
     getHits: (r) => r.move.hits,
     willMoveCrit: (move) => move.isCrit,

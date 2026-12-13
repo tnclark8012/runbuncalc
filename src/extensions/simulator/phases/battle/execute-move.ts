@@ -4,12 +4,30 @@ import { gen, RNGStrategy } from '../../../configuration';
 import { isContactMove } from '../../move-properties';
 import { calculateMoveResult, createMove } from '../../moveScoring';
 import { MoveResult } from '../../moveScoring.contracts';
-import { notImplemented } from '../../notImplementedError';
 import { applyBoost, getHPAfterDamage, getPercentageOfMaxHP, isSuperEffective } from '../../utils';
 
-export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon, didDamage: boolean };
-export function executeMove(attacker: Pokemon, defender: Pokemon, move: string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon, didDamage: boolean };
-export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon, didDamage: boolean } {
+export interface MoveExecutionOutcome {
+	attacker: Pokemon;
+	defender: Pokemon;
+	didDamage: boolean;
+	probability: number;
+	flinched: boolean;
+	sleepTurns?: number;
+	attackerSleepTurns?: number;
+}
+
+interface ProcState {
+	probability: number;
+	statusProc: boolean;
+	attackingAbilityProc: boolean;
+	defendingAbilityProc: boolean;
+	defendingAbilityStatus?: Pokemon['status'];
+	flinchProc: boolean;
+}
+
+export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy): MoveExecutionOutcome;
+export function executeMove(attacker: Pokemon, defender: Pokemon, move: string, field: Field, attackerRng: RNGStrategy): MoveExecutionOutcome;
+export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy): MoveExecutionOutcome {
 	const move = typeof moveOrMoveName === 'string' ? createMove(attacker, moveOrMoveName) : moveOrMoveName;
 
 	attacker = attacker.clone();
@@ -39,15 +57,18 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 		const statusAfterHit = getStatusAfterHit(attacker, defender, moveResult, attackerRng);
 		defenderHp = getHPAfterDamage(defender, defenderHp, defenderMaxHP, damagePerHit[i]);
 		defender.status = statusAfterHit;
+		const attackerStatusAfterHit = getAttackerStatusAfterContact(attacker, defender, moveResult, attackerRng);
+		if (attackerStatusAfterHit) attacker.status = attackerStatusAfterHit;
 		consumeDefenderItemAfterHit(defender, move);
 
 		consumeAttackerItemBeforeHit(attacker, move);
 		attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, moveRecoilPerHit);
 		attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, -recoveryPerHit);
 		attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, abilityRecoilPerHit);
-		applyBoostsFromMoveHit(attacker, defender, move);
 
 		attackerHp = consumeBerryAfterHit(attacker, attackerHp);
+		applyBoostsFromMoveHit(attacker, defender, move);
+
 		defenderHp = consumeBerryAfterHit(defender, defenderHp, move);
 	}
 
@@ -58,7 +79,125 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 
 	defender = defender.clone({ curHP: defenderHp});
 	
-	return { attacker, defender, didDamage };
+	const flinchChance = getFlinchChance(move.name);
+	const flinched = flinchChance > 0 && (attackerRng.doesAttackingFlinchProc?.(moveResult) ?? attackerRng.doesAttackingStatusProc(moveResult));
+	return { attacker, defender, didDamage, probability: 1, flinched };
+}
+
+export function executeMoveOutcomes(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy, targetHasPendingMove: boolean): MoveExecutionOutcome[] {
+	const moveResult = calculateMoveResult(attacker, defender, move, field, attackerRng);
+	let procStates: ProcState[] = [{
+		probability: 1,
+		statusProc: false,
+		attackingAbilityProc: false,
+		defendingAbilityProc: false,
+		flinchProc: false
+	}];
+	const canHit = move.category === 'Status' || moveResult.highestRollPerHitDamage.some(damage => damage > 0);
+	const statusChance = canHit ? getSecondaryStatusChance(move.name) : 0;
+	const secondaryStatus = getSecondaryStatus(move.name);
+	const canApplySecondaryStatus = statusChance > 0 && !!secondaryStatus &&
+		!defender.hasAbility('Shield Dust') && !defender.status;
+	if (canApplySecondaryStatus && canReceiveStatus(defender, secondaryStatus!)) {
+		procStates = branchProc(procStates, 'statusProc', Math.min(1, statusChance * (attacker.hasAbility('Serene Grace') ? 2 : 1)));
+	}
+
+	if (canHit && isContactMove(move) && attacker.hasAbility('Poison Touch') && canReceiveStatus(defender, 'psn')) {
+		procStates = branchProc(procStates, 'attackingAbilityProc', 0.3);
+	}
+
+	if (canHit && isContactMove(move) && defender.hasAbility('Static', 'Flame Body', 'Effect Spore')) {
+		const possibleAbilityStatuses: Array<{ status: Pokemon['status']; probability: number }> = defender.hasAbility('Static')
+			? [{ status: 'par', probability: 0.3 }]
+			: defender.hasAbility('Flame Body')
+				? [{ status: 'brn', probability: 0.3 }]
+				: [{ status: 'psn', probability: 0.1 }, { status: 'par', probability: 0.1 }, { status: 'slp', probability: 0.1 }];
+		const abilityStatuses = possibleAbilityStatuses.filter(effect => canReceiveStatus(attacker, effect.status));
+		procStates = procStates.flatMap(state => [
+			...(abilityStatuses.reduce((sum, effect) => sum + effect.probability, 0) < 1
+				? [{ ...state, probability: state.probability * (1 - abilityStatuses.reduce((sum, effect) => sum + effect.probability, 0)) }]
+				: []),
+			...abilityStatuses.map(effect => ({
+				...state,
+				probability: state.probability * effect.probability,
+				defendingAbilityProc: true,
+				defendingAbilityStatus: effect.status
+			}))
+		]);
+	}
+
+	const flinchChance = canHit && targetHasPendingMove && !defender.hasAbility('Inner Focus', 'Shield Dust')
+		? Math.min(1, getFlinchChance(move.name) * (attacker.hasAbility('Serene Grace') ? 2 : 1))
+		: 0;
+	if (flinchChance) {
+		procStates = branchProc(procStates, 'flinchProc', flinchChance);
+	}
+
+	const outcomes: MoveExecutionOutcome[] = [];
+	for (const procState of procStates) {
+		const branchRng: RNGStrategy = {
+			...attackerRng,
+			doesAttackingStatusProc: () => procState.statusProc,
+			doesAttackingAbilityProc: () => procState.attackingAbilityProc,
+			doesAbilityProcAsDefender: () => procState.defendingAbilityProc,
+			doesAttackingFlinchProc: () => procState.flinchProc,
+			getDefenderStatusEffect: () => procState.defendingAbilityStatus ?? ''
+		};
+		const result = executeMove(attacker, defender, move, field, branchRng);
+		const sleepTurns = result.defender.status === 'slp' && defender.status !== 'slp'
+			? [2, 3, 4]
+			: [undefined];
+		const attackerSleepTurns = result.attacker.status === 'slp' && attacker.status !== 'slp'
+			? [2, 3, 4]
+			: [undefined];
+		const sleepCombinations = sleepTurns.flatMap(defenderTurns => attackerSleepTurns.map(attackerTurns => ({
+			defenderTurns,
+			attackerTurns
+		})));
+		for (const sleepCombination of sleepCombinations) {
+			outcomes.push({
+				...result,
+				probability: procState.probability / sleepCombinations.length,
+				sleepTurns: sleepCombination.defenderTurns,
+				attackerSleepTurns: sleepCombination.attackerTurns
+			});
+		}
+	}
+
+	return outcomes;
+}
+
+function branchProc(states: ProcState[], key: 'statusProc' | 'attackingAbilityProc' | 'flinchProc', probability: number): ProcState[] {
+	if (probability <= 0) return states;
+	return states.flatMap(state => [
+		...(probability < 1 ? [{ ...state, probability: state.probability * (1 - probability) }] : []),
+		...(probability > 0 ? [{ ...state, probability: state.probability * probability, [key]: true }] : [])
+	]);
+}
+
+function getSecondaryStatusChance(moveName: string): number {
+	return ({
+		'Body Slam': 0.3, 'Discharge': 0.3, 'Dragon Breath': 0.3, 'Fire Fang': 0.1,
+		'Fire Blast': 0.1, 'Fire Punch': 0.1, 'Flame Wheel': 0.1, 'Flamethrower': 0.1,
+		'Force Palm': 0.3, 'Ice Beam': 0.1, 'Ice Fang': 0.1, 'Ice Punch': 0.1,
+		'Blizzard': 0.1, 'Lick': 0.3, 'Nuzzle': 1, 'Scald': 0.3, 'Spark': 0.3,
+		'Thunder': 0.3, 'Thunder Fang': 0.1, 'Thunder Punch': 0.1, 'Thunder Shock': 0.1,
+		'Thunderbolt': 0.1
+	} as Record<string, number>)[moveName] ?? 0;
+}
+
+function getSecondaryStatus(moveName: string): Pokemon['status'] | undefined {
+	if (['Body Slam', 'Discharge', 'Dragon Breath', 'Force Palm', 'Nuzzle', 'Spark', 'Thunder', 'Thunder Fang', 'Thunder Punch', 'Thunder Shock', 'Thunderbolt'].includes(moveName)) return 'par';
+	if (['Fire Fang', 'Fire Blast', 'Fire Punch', 'Flame Wheel', 'Flamethrower', 'Scald'].includes(moveName)) return 'brn';
+	if (['Ice Beam', 'Ice Fang', 'Ice Punch', 'Blizzard'].includes(moveName)) return 'frz';
+	return undefined;
+}
+
+function getFlinchChance(moveName: string): number {
+	if (moveName === 'Waterfall') return 0.2;
+	if (['Bite', 'Rock Slide', 'Air Slash', 'Astonish', 'Bone Club', 'Dark Pulse', 'Dragon Rush', 'Extrasensory', 'Fire Fang', 'Headbutt', 'Ice Fang', 'Iron Head', 'Stomp', 'Zen Headbutt'].includes(moveName)) return 0.3;
+	if (moveName === 'Fake Out') return 1;
+	return 0;
 }
 
 function getPerHitMoveRecoil(attacker: Pokemon, defender: Pokemon, moveResult: MoveResult): number {
@@ -83,24 +222,40 @@ function consumeBerryAfterHit(defender: Pokemon, currentHP: number, move?: Move)
 	let recovery = 0;
 	switch (defender.item) {
 		case 'Cheri Berry':
-			defender.status = defender.status === 'par' ? '' : defender.status;
-			consumeItem(defender);
+			if (defender.status === 'par') {
+				defender.status = '';
+				consumeItem(defender);
+			}
 			break;
 		case 'Chesto Berry':
-			defender.status = defender.status === 'slp' ? '' : defender.status;
-			consumeItem(defender);
+			if (defender.status === 'slp') {
+				defender.status = '';
+				consumeItem(defender);
+			}
+			break;
+		case 'Lum Berry':
+			if (defender.status) {
+				defender.status = '';
+				consumeItem(defender);
+			}
 			break;
 		case 'Pecha Berry':
-			defender.status = defender.status === 'psn' || defender.status == 'tox' ? '' : defender.status;
-			consumeItem(defender);
+			if (defender.status === 'psn' || defender.status === 'tox') {
+				defender.status = '';
+				consumeItem(defender);
+			}
 			break;
 		case 'Rawst Berry':
-			defender.status = defender.status === 'frz' ? '' : defender.status;
-			consumeItem(defender);
+			if (defender.status === 'brn') {
+				defender.status = '';
+				consumeItem(defender);
+			}
 			break;
 		case 'Aspear Berry':
-			defender.status = defender.status === 'brn' ? '' : defender.status;
-			consumeItem(defender);
+			if (defender.status === 'frz') {
+				defender.status = '';
+				consumeItem(defender);
+			}
 			break;
 		case 'Salac Berry':
 			if (currentHP <= getPercentageOfMaxHP(defender, 25)) {
@@ -180,37 +335,62 @@ function getPerHitAbilityRecoil(attacker: Pokemon, move: Move, defender: Pokemon
 function getStatusAfterHit(attacker: Pokemon, defender: Pokemon, moveResult: MoveResult, attackerRng: RNGStrategy): Pokemon['status'] {
 	if (defender.status)
 		return defender.status;
-	
-	switch (moveResult.move.name) {
-		case 'Sleep Powder':
-		case 'Spore':
-		case 'Dark Void':
-		case 'Hypnosis':
-		case 'Lovely Kiss':
-		case 'Sing':
-		case 'Grass Whistle':
-			return 'slp';
-		case 'Will-O-Wisp':
-			notImplemented(moveResult.move.name);
-		case 'Poison Powder':
-			return 'psn';
-		case 'Toxic':
-			return 'tox';
-		case 'Glare':
-		case 'Stun Spore':
-		case 'Thunder Wave':
-			return defender.hasType('Electric') ? '' : 'par';
+
+	const primaryStatus = getPrimaryStatus(moveResult.move.name);
+	if (primaryStatus) {
+		if (moveResult.move.name === 'Thunder Wave' && defender.hasType('Ground')) return '';
+		return canReceiveStatus(defender, primaryStatus) ? primaryStatus : '';
 	}
 
-	if (moveResult.move.name === 'Toxic') {
-		return 'tox';
+	const secondaryStatus = getSecondaryStatus(moveResult.move.name);
+	if (secondaryStatus && !defender.hasAbility('Shield Dust') &&
+		attackerRng.doesAttackingStatusProc(moveResult) && canReceiveStatus(defender, secondaryStatus)) {
+		return secondaryStatus;
 	}
 
-	if (moveResult.move.flags.contact && attacker.hasAbility('Poison Touch') && attackerRng.doesAttackingAbilityProc(moveResult)) {
+	if (moveResult.move.flags.contact && attacker.hasAbility('Poison Touch') &&
+		attackerRng.doesAttackingAbilityProc(moveResult) && canReceiveStatus(defender, 'psn')) {
 		return 'psn';
 	}
 
-	return '';
+	return defender.status;
+}
+
+function getAttackerStatusAfterContact(attacker: Pokemon, defender: Pokemon, moveResult: MoveResult, attackerRng: RNGStrategy): Pokemon['status'] {
+	if (attacker.status || !moveResult.move.flags.contact || !defender.hasAbility('Static', 'Flame Body', 'Effect Spore') ||
+		!attackerRng.doesAbilityProcAsDefender(defender, moveResult)) return attacker.status;
+
+	const status = attackerRng.getDefenderStatusEffect?.(defender, moveResult) ??
+		(defender.hasAbility('Static') ? 'par' : defender.hasAbility('Flame Body') ? 'brn' : 'psn');
+	return canReceiveStatus(attacker, status) ? status : attacker.status;
+}
+
+function getPrimaryStatus(moveName: string): Pokemon['status'] | undefined {
+	if (['Sleep Powder', 'Spore', 'Dark Void', 'Hypnosis', 'Lovely Kiss', 'Sing', 'Grass Whistle'].includes(moveName)) return 'slp';
+	if (moveName === 'Will-O-Wisp') return 'brn';
+	if (moveName === 'Poison Powder') return 'psn';
+	if (moveName === 'Toxic') return 'tox';
+	if (['Glare', 'Stun Spore', 'Thunder Wave'].includes(moveName)) return 'par';
+	return undefined;
+}
+
+function canReceiveStatus(pokemon: Pokemon, status: Pokemon['status']): boolean {
+	if (pokemon.status) return false;
+	switch (status) {
+		case 'par':
+			return !pokemon.hasType('Electric') && !pokemon.hasAbility('Limber');
+		case 'brn':
+			return !pokemon.hasType('Fire') && !pokemon.hasAbility('Water Veil', 'Water Bubble');
+		case 'frz':
+			return !pokemon.hasType('Ice') && !pokemon.hasAbility('Magma Armor');
+		case 'psn':
+		case 'tox':
+			return !pokemon.hasType('Poison', 'Steel') && !pokemon.hasAbility('Immunity', 'Pastel Veil');
+		case 'slp':
+			return !pokemon.hasAbility('Insomnia', 'Vital Spirit', 'Sweet Veil', 'Comatose');
+		default:
+			return false;
+	}
 }
 
 function consumeItem(pokemon: Pokemon): void {
