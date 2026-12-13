@@ -1,17 +1,117 @@
 /* eslint-disable max-len */
 
 import {
-  Pokemon
+  Field, Pokemon
 } from '@smogon/calc';
+import { usingHeuristics } from '../../../configuration';
 import { importTeam } from '../../helper';
 import { createMove } from '../../moveScoring';
-import { PokemonPosition, Trainer } from '../../moveScoring.contracts';
+import { BattleFieldState, CpuTrainer, PlayerTrainer, PokemonPosition, Trainer } from '../../moveScoring.contracts';
 import { inGen } from '../../test-helper';
-import { generateAllActionCombinations } from './determine-move-order-and-execute';
+import { executeSwitch } from '../switching/execute-switch';
+import { calculateCpuMoveResults } from './cpu-move-selection';
+import { determineMoveOrderAndExecute, generateAllActionCombinations } from './determine-move-order-and-execute';
 import { MoveAction, PossibleTrainerAction } from './move-selection.contracts';
 
 const RunAndBun = 8;
 inGen(RunAndBun, ({gen, calculate, Pokemon, Move}) => {
+  describe('Metronome consecutive moves', () => {
+    function battle() {
+      const [player, cpu, replacement] = importTeam(`
+Blissey
+Level: 100
+- Splash
+
+Emolga @ Metronome
+Level: 10
+- Discharge
+
+Snorlax
+Level: 100
+- Splash
+`);
+      return new BattleFieldState(
+        new PlayerTrainer([new PokemonPosition(player, true)], [replacement]),
+        new CpuTrainer([new PokemonPosition(cpu, true)], []),
+        new Field());
+    }
+
+    function turn(state: BattleFieldState, playerMove = 'Splash') {
+      return usingHeuristics({
+        playerActionProvider: {
+          getPossibleActions: current => [[{
+            trainer: current.player,
+            pokemon: current.player.active[0],
+            slot: { slot: 0 },
+            action: {
+              type: 'move', pokemon: current.player.active[0].pokemon, probability: 1,
+              move: { move: createMove(current.player.active[0].pokemon, playerMove), target: { type: 'opponent', slot: 0 } }
+            }
+          }]]
+        }
+      }, () => determineMoveOrderAndExecute(state)[0].state);
+    }
+
+    it('uses the same previous-use count in AI scoring and execution, capped at double damage', () => {
+      let state = battle();
+      const damages: number[] = [];
+      for (let i = 0; i < 7; i++) {
+        const cpu = state.cpu.active[0];
+        const player = state.player.active[0];
+        const result = calculateCpuMoveResults(state, cpu, player).find(r => r.move.name === 'Discharge')!;
+        expect(result.move.timesUsedWithMetronome).toBe(Math.min(i, 5));
+        const hp = player.pokemon.curHP();
+        const next = turn(state);
+        damages.push(hp - next.player.active[0].pokemon.curHP());
+        expect(damages[i]).toBe(result.highestRollPerHitDamage[0]);
+        expect(next.cpu.active[0].lastMove).toEqual({ name: 'Discharge', consecutiveUses: Math.min(i + 1, 5) });
+        expect(cpu.lastMove?.consecutiveUses ?? 0).toBe(Math.min(i, 5));
+        state = next;
+      }
+      expect(damages[1]).toBeGreaterThan(damages[0]);
+      expect(damages[5]).toBe(damages[6]);
+      expect(damages[5]).toBeGreaterThan(damages[4]);
+    });
+
+    it('starts a new streak for a different move and resets after an avoided or immune move', () => {
+      let state = battle();
+      state = turn(state);
+      state.cpu.active[0].pokemon.moves = [Move('Quick Attack').name];
+      state = turn(state);
+      expect(state.cpu.active[0].lastMove).toEqual({ name: 'Quick Attack', consecutiveUses: 1 });
+      state.player.active[0].volatileStatus = { invulnerable: true };
+      state = turn(state);
+      expect(state.cpu.active[0].lastMove).toBeUndefined();
+
+      state = battle();
+      const [ground] = importTeam(`Garchomp
+Level: 100
+- Splash`);
+      state.player.active[0].pokemon = ground;
+      state.cpu.active[0].recordMove('Discharge');
+      state = turn(state);
+      expect(state.cpu.active[0].lastMove).toBeUndefined();
+    });
+
+    it('resets on switch and flinch while preserving the original branch', () => {
+      let state = battle();
+      state = turn(state);
+      state.cpu.active[0].volatileStatus = { flinched: true };
+      const flinched = turn(state);
+      expect(flinched.cpu.active[0].lastMove).toBeUndefined();
+      expect(state.cpu.active[0].lastMove?.consecutiveUses).toBe(1);
+
+      const switched = executeSwitch(state, state.player, {
+        type: 'switch', switchIn: state.player.party[0], target: { slot: 0 }
+      }).outcome;
+      const returned = executeSwitch(switched, switched.player, {
+        type: 'switch', switchIn: switched.player.party[0], target: { slot: 0 }
+      }).outcome;
+      expect(returned.player.active[0].lastMove).toBeUndefined();
+      expect(returned.cpu.active[0].lastMove?.consecutiveUses).toBe(1);
+    });
+  });
+
   describe('Determine move order and execute', () => {
     it('generateAllActionCombinations', () => {
       let [Golurk, Flapple] = importTeam(`

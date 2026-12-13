@@ -850,11 +850,11 @@ export function canUseDamagingMoves(pokemon: Pokemon): boolean {
 }
 
 /** Creates a Move as used by a particular pokemon. This will account for things like skill link, item boosts, etc in damage calcs */
-export function createMove(pokemon: Pokemon, moveName: string | Move): Move {
+export function createMove(pokemon: Pokemon, moveName: string | Move, previousUses = 0): Move {
     if (moveName && typeof moveName !== "string")
         moveName = moveName.name;
 
-    return new Move(pokemon.gen, moveName as string, { ability: pokemon.ability, item: pokemon.item, species: pokemon.species.name });
+    return new Move(pokemon.gen, moveName as string, { ability: pokemon.ability, item: pokemon.item, species: pokemon.species.name, timesUsedWithMetronome: previousUses });
 }
 
 /**
@@ -865,10 +865,10 @@ export function createMove(pokemon: Pokemon, moveName: string | Move): Move {
  * @param attackerField 
  * @returns 
  */
-export function calculateAllMoves(gen: Generation, attacker: Pokemon, defender: Pokemon, attackerField: Field): Result[] {
+export function calculateAllMoves(gen: Generation, attacker: Pokemon, defender: Pokemon, attackerField: Field, position?: PokemonPosition): Result[] {
     var results = [];
     for (var i = 0; i < attacker.moves.length; i++) {
-        results[i] = calculate(gen, attacker, defender, createMove(attacker, attacker.moves[i]), attackerField);
+        results[i] = calculate(gen, attacker, defender, createMove(attacker, attacker.moves[i], position?.previousUses(attacker.moves[i])), attackerField);
     }
     return results;
 }

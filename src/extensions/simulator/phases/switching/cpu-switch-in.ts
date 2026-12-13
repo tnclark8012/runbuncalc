@@ -54,7 +54,7 @@ export function chooseSwitchIn(cpuParty: Pokemon[], seenPlayerMon: Pokemon, stat
         return;
 
     let considerations = eligibleSwitchIns.map<CPUSwitchConsideration>(cpuPokemon => {
-        let playerDamageResults = calculateAllMoves(generation, seenPlayerMon, cpuPokemon, state.playerField);
+        let playerDamageResults = calculateAllMoves(generation, seenPlayerMon, cpuPokemon, state.playerField, state.player.getActivePokemon(seenPlayerMon));
         let cpuDamageResults = toMoveResults(calculateAllMoves(generation, cpuPokemon, seenPlayerMon, state.cpuField));
         let cpuAssumedPlayerMove = findHighestDamageMove(toMoveResults(playerDamageResults));
         let consideredMoves = getCpuMoveConsiderations(cpuDamageResults, cpuAssumedPlayerMove, DamageRolls.fromMaxRolls(cpuDamageResults), state);

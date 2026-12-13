@@ -116,7 +116,10 @@ export class PokemonReplacer extends BattleFieldStateRewriter {
 
     public override visitActivePokemon(pokemon: PokemonPosition): PokemonPosition {
         if (pokemon.pokemon.equals(this._from)) {
-            return new PokemonPosition(this._to, this._from.equals(this._to) ? pokemon.firstTurnOut : true)
+            const position = pokemon.clone();
+            position.pokemon = this._to;
+            if (!this._from.equals(this._to)) position.firstTurnOut = true;
+            return position;
         }
 
         return pokemon;

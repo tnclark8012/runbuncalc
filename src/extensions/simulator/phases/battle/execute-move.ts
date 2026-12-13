@@ -7,15 +7,18 @@ import { MoveResult } from '../../moveScoring.contracts';
 import { notImplemented } from '../../notImplementedError';
 import { applyBoost, getHPAfterDamage, getPercentageOfMaxHP, isSuperEffective } from '../../utils';
 
-export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon };
-export function executeMove(attacker: Pokemon, defender: Pokemon, move: string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon };
-export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon } {
+export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon, succeeded: boolean };
+export function executeMove(attacker: Pokemon, defender: Pokemon, move: string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon, succeeded: boolean };
+export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon, succeeded: boolean } {
 	const move = typeof moveOrMoveName === 'string' ? createMove(attacker, moveOrMoveName) : moveOrMoveName;
 
 	attacker = attacker.clone();
 	defender = defender.clone();
 	
 	let moveResult = calculateMoveResult(attacker, defender, move, field, attackerRng);
+	if (move.category !== 'Status' && !moveResult.highestRollPerHitDamage.some(damage => damage > 0)) {
+		return { attacker, defender, succeeded: false };
+	}
 	let attackerHp = attacker.curHP();
 	let defenderHp = defender.curHP();
 	let defenderMaxHP = defender.maxHP();
@@ -56,7 +59,7 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 
 	defender = defender.clone({ curHP: defenderHp});
 	
-	return { attacker, defender };
+	return { attacker, defender, succeeded: true };
 }
 
 function getPerHitMoveRecoil(attacker: Pokemon, defender: Pokemon, moveResult: MoveResult): number {

@@ -97,7 +97,7 @@ function getPlayerPossibleActionsAgainstTarget(state: BattleFieldState, playerPo
 
 export function getMoveScoresAgainstTarget(state: BattleFieldState, playerPokemon: PokemonPosition, targetCpuPokemon: PokemonPosition, targetSlot: TargetSlot): Array<MoveScore> {
     let getConsideredMoves = (pokemon: Pokemon): PlayerMoveConsideration[] => {
-        let playerDamageResults = calculateAllMoves(gen, pokemon, targetCpuPokemon.pokemon, state.playerField);
+        let playerDamageResults = calculateAllMoves(gen, pokemon, targetCpuPokemon.pokemon, state.playerField, playerPokemon);
         let cpuDamageResults = calculateAllMoves(gen, pokemon, targetCpuPokemon.pokemon, state.cpuField);
         let cpuAssumedPlayerMove = findHighestDamageMove(toMoveResults(playerDamageResults));
         return getPlayerMoveConsiderations(playerDamageResults);
