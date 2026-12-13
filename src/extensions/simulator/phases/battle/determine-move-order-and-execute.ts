@@ -3,6 +3,7 @@ import { Side } from "@smogon/calc";
 import { cpuRng, Heuristics, playerRng } from "../../../configuration";
 import { PokemonPositionReplacer, PokemonReplacer } from "../../battle-field-state-visitor";
 import { isTwoTurnMove, makesInvulnerable } from "../../move-properties";
+import { canBePutToSleep } from "../../moveScoring";
 import { BattleFieldState, PokemonPosition, Trainer } from "../../moveScoring.contracts";
 import { TrainerActionPokemonReplacer } from "../../possible-trainer-action-visitor";
 import { PossibleBattleFieldState } from "../../turn-state";
@@ -67,6 +68,19 @@ export function determineMoveOrderAndExecute(state: BattleFieldState): PossibleB
             }
 
             let updatedAction = TrainerActionPokemonReplacer.replace(moveAction, actor.pokemon);
+            if (actor.pokemon.status === 'slp') {
+                const sleepTurns = actor.volatileStatus?.sleepTurnsRemaining ?? 1;
+                if (sleepTurns > 0) {
+                    actor.volatileStatus = { ...actor.volatileStatus, sleepTurnsRemaining: sleepTurns - 1 };
+                    delete actor.volatileStatus.flinched;
+                    log.push({ action: updatedAction, description: `${actor} is fast asleep!` });
+                    continue;
+                }
+                actor.pokemon.status = '';
+            }
+            if (actor.volatileStatus) {
+                delete actor.volatileStatus.sleepTurnsRemaining;
+            }
             if (actor.volatileStatus?.flinched) {
                 delete actor.volatileStatus.flinched;
                 log.push({ action: updatedAction, description: `${actor} flinched and couldn't move!` });
@@ -193,6 +207,7 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
                 actingPokemon.clone(),
                 actingPosition!.firstTurnOut,
                 {
+                    ...actingPosition!.volatileStatus,
                     chargingMove: moveName,
                     invulnerable: makesInvulnerable(moveName),
                     turnsRemaining: 1
@@ -211,10 +226,14 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
             };
         } else {
             // Turn 2: Execute the move and clear volatile status
+            const volatileStatus = { ...actingPosition!.volatileStatus };
+            delete volatileStatus.chargingMove;
+            delete volatileStatus.invulnerable;
+            delete volatileStatus.turnsRemaining;
             const updatedPosition = new PokemonPosition(
                 actingPokemon.clone({ item: actingPokemon.item === 'Power Herb' ? undefined : actingPokemon.item }),
                 actingPosition!.firstTurnOut,
-                undefined // Clear volatile status
+                volatileStatus
             );
             
             // Replace the Pokemon position in state before calculating
@@ -236,6 +255,17 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
 
     // Normal move execution
     // TODO: Refactor to support dynamic speed similarly, or unburden
+    if (moveName === 'Yawn' && (targetActive.pokemon.curHP() <= 0 ||
+        targetActive.volatileStatus?.drowsyTurnsRemaining ||
+        !canBePutToSleep(targetActive.pokemon, newState.field))) {
+        return {
+            outcome: newState,
+            log: [{
+                action: { trainer, pokemon: actingPosition!, action: { ...action, probability: -1 }, slot: { slot: target.slot }},
+                description: `${trainer.name}'s ${actingPosition} used Yawn, but it failed!`
+            }]
+        };
+    }
     let defenderHadBerry = hasBerry(targetActive.pokemon);
     const isPlayer = trainer.name === "Player";
     let executionResult = executeMove(action.pokemon, targetActive.pokemon, action.move.move, isPlayer ? state.playerField : state.cpuField, isPlayer ? playerRng : cpuRng);
@@ -252,6 +282,12 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
         defenderPosition.volatileStatus = {
             ...defenderPosition.volatileStatus,
             flinched: true
+        };
+    }
+    if (moveName === 'Yawn') {
+        defenderPosition.volatileStatus = {
+            ...defenderPosition.volatileStatus,
+            drowsyTurnsRemaining: 2
         };
     }
 

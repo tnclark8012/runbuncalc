@@ -14,6 +14,12 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 
 	attacker = attacker.clone();
 	defender = defender.clone();
+	if (move.name === 'Yawn') {
+		if (attacker.hasAbility('Libero', 'Protean')) {
+			attacker.types = [move.type];
+		}
+		return { attacker, defender };
+	}
 	
 	let moveResult = calculateMoveResult(attacker, defender, move, field, attackerRng);
 	let attackerHp = attacker.curHP();
@@ -75,7 +81,7 @@ function getPerHitMoveRecoil(attacker: Pokemon, defender: Pokemon, moveResult: M
  * @param move The move that caused the damage
  * @returns 
  */
-function consumeBerryAfterHit(defender: Pokemon, currentHP: number, move?: Move): number {
+export function consumeBerryAfterHit(defender: Pokemon, currentHP: number, move?: Move): number {
 	if (!defender.item || !defender.item.endsWith(' Berry') || currentHP <= 0) return currentHP;
 
 	let recovery = 0;
@@ -85,8 +91,16 @@ function consumeBerryAfterHit(defender: Pokemon, currentHP: number, move?: Move)
 			consumeItem(defender);
 			break;
 		case 'Chesto Berry':
-			defender.status = defender.status === 'slp' ? '' : defender.status;
-			consumeItem(defender);
+			if (defender.status === 'slp') {
+				defender.status = '';
+				consumeItem(defender);
+			}
+			break;
+		case 'Lum Berry':
+			if (defender.status) {
+				defender.status = '';
+				consumeItem(defender);
+			}
 			break;
 		case 'Pecha Berry':
 			defender.status = defender.status === 'psn' || defender.status == 'tox' ? '' : defender.status;
