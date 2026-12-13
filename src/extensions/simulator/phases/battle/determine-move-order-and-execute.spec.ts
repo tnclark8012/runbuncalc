@@ -50,11 +50,13 @@ Ability: ${options.ability || 'Natural Cure'}
 
     test('Fake Out hits and prevents a pending move', () => {
       const state = fakeOutScenario();
+      state.cpu.active[0].volatileStatus = { berryConsumed: true };
       const result = determineMoveOrderAndExecute(state)[0];
       expect(result.state.cpu.active[0].pokemon.curHP()).toBeLessThan(state.cpu.active[0].pokemon.curHP());
       expect(result.history.some(entry => entry.description.includes("flinched"))).toBe(true);
       expect(result.state.player.active[0].pokemon.curHP()).toBe(state.player.active[0].pokemon.curHP());
       expect(result.state.cpu.active[0].volatileStatus?.flinched).toBeUndefined();
+      expect(result.state.cpu.active[0].volatileStatus?.berryConsumed).toBe(true);
     });
 
     test('planned Fake Out fails after the first turn', () => {
@@ -88,6 +90,22 @@ Ability: ${options.ability || 'Natural Cure'}
       const result = determineMoveOrderAndExecute(state)[0];
       expect(result.history.filter(entry => entry.description.includes('used Fake Out'))).toHaveLength(2);
       expect(result.history.some(entry => entry.description.includes('flinched'))).toBe(false);
+      expect(result.state.cpu.active[0].volatileStatus?.flinched).toBeUndefined();
+    });
+
+    test('Fake Out does not leave a flinch on a switched-in target', () => {
+      const state = fakeOutScenario();
+      const [incoming] = importTeam(`
+Snorlax
+Level: 50
+- Tackle
+`);
+      state.cpu.party.push(incoming);
+      jest.mocked(cpuSelection.getCpuPossibleActions).mockReturnValue([{
+        type: 'switch', switchIn: incoming, target: { slot: 0 }, probability: 1
+      }]);
+      const result = determineMoveOrderAndExecute(state)[0];
+      expect(result.state.cpu.active[0].pokemon.curHP()).toBeLessThan(incoming.curHP());
       expect(result.state.cpu.active[0].volatileStatus?.flinched).toBeUndefined();
     });
 
