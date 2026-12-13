@@ -20,6 +20,7 @@ export interface RNGStrategy {
     doesAttackingAbilityProc(moveResult: MoveResult): boolean;
     doesAbilityProcAsDefender(defender: Pokemon, moveResult: MoveResult): boolean;
     doesAttackingFlinchProc?(moveResult: MoveResult): boolean;
+    getAttackingStatusEffect?(moveResult: MoveResult): Pokemon['status'];
     getDefenderStatusEffect?(defender: Pokemon, moveResult: MoveResult): Pokemon['status'];
     getDamageRollPerHit(moveResult: MoveResult): number[];
     getHits(moveResult: MoveResult): number;

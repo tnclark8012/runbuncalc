@@ -38,10 +38,28 @@ IVs: 20 HP / 27 Atk / 8 SpA
 
       usingHeuristics({ playerMoveScoringStrategy: BasicScoring }, () => {
         let allPossibleEndStatesOfTurn1 = determineMoveOrderAndExecute(state);
-        expect(allPossibleEndStatesOfTurn1.length).toBe(4); // 4 possible outcomes based on the 4 moves of Turtwig
-
-        expect(allPossibleEndStatesOfTurn1.filter(outcome => outcome.state.cpu.active[0].pokemon.curHP() === outcome.state.cpu.active[0].pokemon.maxHP()).length).toBe(2); // Turtwig has 2 non-damaging moves
-        expect(allPossibleEndStatesOfTurn1.filter(outcome => outcome.state.cpu.active[0].pokemon.curHP() < outcome.state.cpu.active[0].pokemon.maxHP()).length).toBe(2); // Turtwig has 2 damaging moves
+        expect(allPossibleEndStatesOfTurn1.length).toBeGreaterThan(4); // Status and flinch procs add weighted branches
+        const playerMoves = allPossibleEndStatesOfTurn1.map(outcome =>
+          outcome.history.find(entry => entry.action.trainer.name === 'Player')?.action.action
+        );
+        const outcomesByPlayerMove = new Map<string, typeof allPossibleEndStatesOfTurn1>();
+        playerMoves.forEach((action, index) => {
+          if (action?.type === 'move') {
+            const moveName = action.move.move.name;
+            outcomesByPlayerMove.set(moveName, [...(outcomesByPlayerMove.get(moveName) ?? []), allPossibleEndStatesOfTurn1[index]]);
+          }
+        });
+        expect(new Set(outcomesByPlayerMove.keys())).toEqual(new Set(['Absorb', 'Bite', 'Confide', 'Growl']));
+        outcomesByPlayerMove.forEach((outcomes, moveName) => {
+          expect(outcomes.reduce((sum, outcome) => sum + outcome.probability, 0)).toBeCloseTo(1);
+          const cpuHp = outcomes.map(outcome => outcome.state.cpu.active[0].pokemon.curHP());
+          if (['Confide', 'Growl'].includes(moveName)) {
+            expect(cpuHp.every(hp => hp === Torchic.maxHP())).toBe(true);
+          }
+          else {
+            expect(cpuHp.every(hp => hp < Torchic.maxHP())).toBe(true);
+          }
+        });
       });
     });
 
