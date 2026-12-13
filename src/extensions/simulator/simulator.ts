@@ -89,8 +89,8 @@ export class BattleSimulator {
 		applyStartOfTurnEffects(this.currentTurnState);
 		let playerPokemon = this.currentTurnState.player.active[0];
 		let cpuPokemon = this.currentTurnState.cpu.active[0];
-		let playerDamageResults = calculateAllMoves(this.gen, playerPokemon.pokemon, cpuPokemon.pokemon, this.currentTurnState.playerField);
-		let cpuDamageResults = calculateAllMoves(this.gen, cpuPokemon.pokemon, playerPokemon.pokemon, this.currentTurnState.cpuField);
+		let playerDamageResults = calculateAllMoves(this.gen, playerPokemon.pokemon, cpuPokemon.pokemon, this.currentTurnState.playerField, playerPokemon);
+		let cpuDamageResults = calculateAllMoves(this.gen, cpuPokemon.pokemon, playerPokemon.pokemon, this.currentTurnState.cpuField, cpuPokemon);
 		let cpuAssumedPlayerMove = findHighestDamageMove(toMoveResults(playerDamageResults));
 		let cpuMove = this.calculateCpuMove(cpuDamageResults, cpuAssumedPlayerMove).move;
 		
@@ -104,6 +104,8 @@ export class BattleSimulator {
 			if (cpuPokemon.pokemon.curHP() > 0) {
 				actions.push(cpuMove);
 				let moveResult = executeMove(cpuPokemon.pokemon, playerPokemon.pokemon, cpuMove.move, this.currentTurnState.cpuField, cpuRng);
+				if (moveResult.succeeded) cpuPokemon.recordMove(cpuMove.move.name);
+				else cpuPokemon.lastMove = undefined;
 				cpuPokemon.pokemon = moveResult.attacker;
 				playerPokemon.pokemon = moveResult.defender;
 			}
@@ -113,6 +115,8 @@ export class BattleSimulator {
 			if (playerPokemon.pokemon.curHP() > 0) {
 				actions.push(move); 
 				let moveResult = executeMove(playerPokemon.pokemon, cpuPokemon.pokemon, move.move, this.currentTurnState.playerField, playerRng);
+				if (moveResult.succeeded) playerPokemon.recordMove(move.move.name);
+				else playerPokemon.lastMove = undefined;
 				playerPokemon.pokemon = moveResult.attacker;
 				cpuPokemon.pokemon = moveResult.defender;
 			}
@@ -128,7 +132,7 @@ export class BattleSimulator {
 		else {
 			moveCPU();
 			// If the player moves second, the result of CPU actions could change what would be best for us.
-			playerDamageResults = calculateAllMoves(this.gen, playerPokemon.pokemon, cpuPokemon.pokemon, this.currentTurnState.playerField);
+			playerDamageResults = calculateAllMoves(this.gen, playerPokemon.pokemon, cpuPokemon.pokemon, this.currentTurnState.playerField, playerPokemon);
 			const bestPlayerMove = this.calculatePlayerMove(playerDamageResults);
 			let playerMove = bestPlayerMove.move.priority <= naivePlayerMoveBasedOnStartingTurnState.move.priority ? bestPlayerMove : naivePlayerMoveBasedOnStartingTurnState;
 			movePlayer(playerMove);

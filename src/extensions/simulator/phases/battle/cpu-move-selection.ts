@@ -33,12 +33,12 @@ export function getCpuPossibleActions(state: BattleFieldState, cpuPokemon: Pokem
 }
 
 export function calculateCpuMoveResults(state: BattleFieldState, cpuPokemon: PokemonPosition, target: PokemonPosition): MoveResult[] {
-    return toMoveResults(calculateAllMoves(gen, cpuPokemon.pokemon, target.pokemon, state.cpuField));
+    return toMoveResults(calculateAllMoves(gen, cpuPokemon.pokemon, target.pokemon, state.cpuField, cpuPokemon));
 }
 
 export function getPossibleCpuMoveScoresAgainstTarget(state: BattleFieldState, cpuPokemon: PokemonPosition, target: PokemonPosition, targetSlot: TargetSlot): Array<MoveScore> {
-    let playerDamageResults = calculateAllMoves(gen, target.pokemon, cpuPokemon.pokemon, state.playerField);
-    let cpuDamageResults = calculateAllMoves(gen, cpuPokemon.pokemon, target.pokemon, state.cpuField);
+    let playerDamageResults = calculateAllMoves(gen, target.pokemon, cpuPokemon.pokemon, state.playerField, target);
+    let cpuDamageResults = calculateAllMoves(gen, cpuPokemon.pokemon, target.pokemon, state.cpuField, cpuPokemon);
     let cpuAssumedPlayerMove = findHighestDamageMove(toMoveResults(playerDamageResults));
     let moveScores = scoreCPUMoves(cpuDamageResults, cpuAssumedPlayerMove, state);
     return moveScores;

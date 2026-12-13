@@ -107,6 +107,8 @@ export interface ActivePokemon {
 }
 
 export class PokemonPosition {
+	public lastMove?: { name: string, consecutiveUses: number };
+
 	constructor(public pokemon: Pokemon,
 		public firstTurnOut?: boolean,
 		public volatileStatus?: VolatileStatus) {
@@ -114,11 +116,21 @@ export class PokemonPosition {
 	}
 
 	public clone(): PokemonPosition {
-		return new PokemonPosition(
+		const clone = new PokemonPosition(
 			this.pokemon.clone(),
 			this.firstTurnOut,
 			this.volatileStatus ? { ...this.volatileStatus } : undefined
 		);
+		clone.lastMove = this.lastMove && { ...this.lastMove };
+		return clone;
+	}
+
+	public previousUses(moveName: string): number {
+		return this.lastMove?.name === moveName ? this.lastMove.consecutiveUses : 0;
+	}
+
+	public recordMove(moveName: string): void {
+		this.lastMove = { name: moveName, consecutiveUses: Math.min(5, this.previousUses(moveName) + 1) };
 	}
 
 	public isSamePokemon(other: PokemonPosition): boolean {

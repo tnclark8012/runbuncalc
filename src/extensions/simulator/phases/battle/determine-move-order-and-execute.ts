@@ -69,6 +69,7 @@ export function determineMoveOrderAndExecute(state: BattleFieldState): PossibleB
             let updatedAction = TrainerActionPokemonReplacer.replace(moveAction, actor.pokemon);
             if (actor.volatileStatus?.flinched) {
                 delete actor.volatileStatus.flinched;
+                actor.lastMove = undefined;
                 log.push({ action: updatedAction, description: `${actor} flinched and couldn't move!` });
             }
             else {
@@ -178,7 +179,7 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
 
     let target = action.move.target;
     let targetActive = trainer.name === "Player" ? newState.cpu.active[target.slot] : newState.player.active[target.slot];
-    let actingPosition = trainer.getActivePokemon(action.pokemon);
+    let actingPosition = newState.getTrainer(trainer).getActivePokemon(action.pokemon);
     let actingPokemon = actingPosition!.pokemon;
     const moveName = action.move.move.name;
     
@@ -189,15 +190,13 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
         
         if (isCharging && !actingPokemon.hasItem('Power Herb')) {
             // Turn 1: Set up charging state, no damage
-            const updatedPosition = new PokemonPosition(
-                actingPokemon.clone(),
-                actingPosition!.firstTurnOut,
-                {
+            const updatedPosition = actingPosition!.clone();
+            updatedPosition.volatileStatus = {
+                    ...updatedPosition.volatileStatus,
                     chargingMove: moveName,
                     invulnerable: makesInvulnerable(moveName),
                     turnsRemaining: 1
-                }
-            );
+                };
 
             newState = PokemonPositionReplacer.replace(newState, actingPosition!, updatedPosition);
             
@@ -211,19 +210,24 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
             };
         } else {
             // Turn 2: Execute the move and clear volatile status
-            const updatedPosition = new PokemonPosition(
-                actingPokemon.clone({ item: actingPokemon.item === 'Power Herb' ? undefined : actingPokemon.item }),
-                actingPosition!.firstTurnOut,
-                undefined // Clear volatile status
-            );
+            const updatedPosition = actingPosition!.clone();
+            updatedPosition.pokemon = actingPokemon.clone({ item: actingPokemon.item === 'Power Herb' ? undefined : actingPokemon.item });
+            if (updatedPosition.volatileStatus) {
+                delete updatedPosition.volatileStatus.chargingMove;
+                delete updatedPosition.volatileStatus.invulnerable;
+                delete updatedPosition.volatileStatus.turnsRemaining;
+            }
             
             // Replace the Pokemon position in state before calculating
-            newState = PokemonPositionReplacer.replace(newState, updatedPosition);
+            newState = PokemonPositionReplacer.replace(newState, actingPosition!, updatedPosition);
+            actingPosition = updatedPosition;
         }
     }
     
     // Check if target is invulnerable
-    if (targetActive.volatileStatus?.invulnerable) {
+    if (targetActive.volatileStatus?.invulnerable || targetActive.pokemon.curHP() <= 0 ||
+        (!actingPosition!.firstTurnOut && ['Fake Out', 'First Impression'].includes(moveName))) {
+        actingPosition!.lastMove = undefined;
         const description = `${trainer.name}'s ${actingPosition} used ${moveName}, but ${targetActive.pokemon.name} avoided it!`;
         return { 
             outcome: newState, 
@@ -238,7 +242,11 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
     // TODO: Refactor to support dynamic speed similarly, or unburden
     let defenderHadBerry = hasBerry(targetActive.pokemon);
     const isPlayer = trainer.name === "Player";
-    let executionResult = executeMove(action.pokemon, targetActive.pokemon, action.move.move, isPlayer ? state.playerField : state.cpuField, isPlayer ? playerRng : cpuRng);
+    const move = action.move.move.clone();
+    move.timesUsedWithMetronome = actingPosition!.previousUses(moveName);
+    let executionResult = executeMove(actingPosition!.pokemon, targetActive.pokemon, move, isPlayer ? state.playerField : state.cpuField, isPlayer ? playerRng : cpuRng);
+    if (executionResult.succeeded) actingPosition!.recordMove(moveName);
+    else actingPosition!.lastMove = undefined;
     newState = PokemonReplacer.replace(newState, executionResult.attacker);
     newState = PokemonReplacer.replace(newState, executionResult.defender);
     let defenderPosition = newState.getOpponent(trainer).getActivePokemon(executionResult.defender)!;
@@ -248,7 +256,7 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
             berryConsumed: true
         };
     }
-    if (action.move.move.name === 'Fake Out') {
+    if (executionResult.succeeded && action.move.move.name === 'Fake Out') {
         defenderPosition.volatileStatus = {
             ...defenderPosition.volatileStatus,
             flinched: true
@@ -261,10 +269,10 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
         let moveDescription = action.move.move.isCrit ? `a CRIT ${action.move.move.name}` : action.move.move.name;
         return `${trainer.name}'s ${actingPosition} (${actingPokemon.curHP()}/${actingPokemon.maxHP()}) used ${moveDescription} on ${targetActive} (${targetInitialHp} -> ${targetEndingHp})`;
     })();
-    if (trainer.name === "Player") {
+    if (executionResult.succeeded && trainer.name === "Player") {
         applyFieldEffects(newState.field, newState.playerSide, newState.cpuSide, action.move.move);
     }
-    else {
+    else if (executionResult.succeeded) {
         applyFieldEffects(newState.field, newState.cpuSide, newState.playerSide, action.move.move);
     }
     return { outcome: newState, log: [{ action: { trainer, pokemon: actingPosition!, action: { ...action, probability: -1 }, slot: { slot: target.slot }}, description }] };
