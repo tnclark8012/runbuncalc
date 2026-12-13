@@ -67,6 +67,33 @@ inGen(RunAndBun, ({gen, calculate, Pokemon, Move}) => {
       expect(outcome.cpu.active[0].pokemon.curHP()).toBeLessThan(target.curHP());
     });
 
+    it('applies Life Orb recoil once when the last spread target absorbs', () => {
+      const attacker = Pokemon('Pikachu', { item: 'Life Orb' });
+      const ally = Pokemon('Lanturn', { ability: 'Volt Absorb' });
+      const target = Pokemon('Snorlax');
+      const state = new BattleFieldState(
+        new Trainer('Player', [new PokemonPosition(attacker), new PokemonPosition(ally)], []),
+        new Trainer('CPU', [new PokemonPosition(target)], []), new Field({ gameType: 'Doubles' }));
+      const action: MoveAction = { type: 'move', pokemon: attacker,
+        move: { move: createMove(attacker, 'Discharge'), target: { type: 'opponent', slot: 0 } } };
+      const outcome = executeMoveOnState(state, state.player, action).outcome;
+      expect(outcome.cpu.active[0].pokemon.curHP()).toBeLessThan(target.curHP());
+      expect(outcome.player.active[0].pokemon.curHP()).toBe(attacker.curHP() - Math.floor(attacker.maxHP() / 10));
+    });
+
+    it('applies Cotton Down for each spread target hit', () => {
+      const attacker = Pokemon('Pikachu');
+      const first = Pokemon('Gossifleur', { ability: 'Cotton Down' });
+      const second = Pokemon('Eldegoss', { ability: 'Cotton Down' });
+      const state = new BattleFieldState(
+        new Trainer('Player', [new PokemonPosition(attacker)], []),
+        new Trainer('CPU', [new PokemonPosition(first), new PokemonPosition(second)], []),
+        new Field({ gameType: 'Doubles' }));
+      const action: MoveAction = { type: 'move', pokemon: attacker,
+        move: { move: createMove(attacker, 'Discharge'), target: { type: 'opponent', slot: 0 } } };
+      expect(executeMoveOnState(state, state.player, action).outcome.player.active[0].pokemon.boosts.spe).toBe(-2);
+    });
+
     it('generateAllActionCombinations', () => {
       let [Golurk, Flapple] = importTeam(`
 Golurk @ Lum Berry

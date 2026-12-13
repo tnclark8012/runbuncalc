@@ -7,10 +7,15 @@ import { MoveResult } from '../../moveScoring.contracts';
 import { notImplemented } from '../../notImplementedError';
 import { applyBoost, getHPAfterDamage, getPercentageOfMaxHP, isSuperEffective } from '../../utils';
 
+export interface SpreadMoveState {
+	didDamage: boolean;
+	attackerMoveEffectApplied: boolean;
+}
+
 export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon };
 export function executeMove(attacker: Pokemon, defender: Pokemon, move: string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon };
-export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy, options: { firstTarget: boolean, lastTarget: boolean }): { attacker: Pokemon, defender: Pokemon };
-export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy, options = { firstTarget: true, lastTarget: true }): { attacker: Pokemon, defender: Pokemon } {
+export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy, spread: SpreadMoveState): { attacker: Pokemon, defender: Pokemon };
+export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy, spread?: SpreadMoveState): { attacker: Pokemon, defender: Pokemon } {
 	const move = typeof moveOrMoveName === 'string' ? createMove(attacker, moveOrMoveName) : moveOrMoveName;
 
 	attacker = attacker.clone();
@@ -39,6 +44,7 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 		const recoveryPerHit = Array.isArray(moveRecoveryPerHit.recovery) ? moveRecoveryPerHit.recovery.at(-1) ?? 0 : moveRecoveryPerHit.recovery[0];
 		const moveRecoilPerHit = getPerHitMoveRecoil(attacker, defender, moveResult);
 		const damagePerHit = attackerRng.getDamageRollPerHit(moveResult);
+		if (spread && damagePerHit[i] > 0) spread.didDamage = true;
 		const abilityRecoilPerHit = getPerHitAbilityRecoil(attacker, moveResult.move, defender);
 		const statusAfterHit = getStatusAfterHit(attacker, defender, moveResult, attackerRng);
 		defenderHp = getHPAfterDamage(defender, defenderHp, defenderMaxHP, damagePerHit[i]);
@@ -49,22 +55,28 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 		attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, moveRecoilPerHit);
 		attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, -recoveryPerHit);
 		attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, abilityRecoilPerHit);
-		applyBoostsFromMoveHit(attacker, defender, move, options.firstTarget);
+		applyBoostsFromMoveHit(attacker, defender, move, !spread?.attackerMoveEffectApplied);
+		if (spread) spread.attackerMoveEffectApplied = true;
 
 		attackerHp = consumeBerryAfterHit(attacker, attackerHp);
 		defenderHp = consumeBerryAfterHit(defender, defenderHp, move);
 	}
 
-	if (options.lastTarget) {
-		attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, getItemRecoil(attacker));
-		attackerHp = ['Explosion', 'Misty Explosion', 'Self-Destruct'].includes(move.name) ? 0 : attackerHp;
-	}
+	if (!spread) attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, getItemRecoil(attacker));
+	if (!spread && ['Explosion', 'Misty Explosion', 'Self-Destruct'].includes(move.name)) attackerHp = 0;
 	attacker = attacker.clone({ curHP: attackerHp });
 
 
 	defender = defender.clone({ curHP: defenderHp});
 	
 	return { attacker, defender };
+}
+
+export function finishSpreadMove(attacker: Pokemon, move: Move, spread: SpreadMoveState): Pokemon {
+	let hp = attacker.curHP();
+	if (spread.didDamage) hp = getHPAfterDamage(attacker, hp, attacker.maxHP(), getItemRecoil(attacker));
+	if (move.named('Explosion', 'Misty Explosion', 'Self-Destruct')) hp = 0;
+	return attacker.clone({ curHP: hp });
 }
 
 function applyAbsorbAbility(attacker: Pokemon, defender: Pokemon, move: Move, field: Field): boolean {
@@ -299,9 +311,6 @@ function applyBoostsFromMoveHit(attacker: Pokemon, defender: Pokemon, move: Move
 	}
 
 	switch(defender.ability) {
-		case 'Cotton Down':
-			modifyStat(attackerBoosts, 'spe', -1);
-			break;
 		case 'Rattled':
 			if (['Bug', 'Ghost', 'Dark'].includes(move.type)) {
 				modifyStat(defenderBoosts, 'spe', 1);
@@ -328,6 +337,8 @@ function applyBoostsFromMoveHit(attacker: Pokemon, defender: Pokemon, move: Move
 	if (applyAttackerBoosts)
 		for (let [stat, boost] of Object.entries(attackerBoosts))
 			applyBoost(attacker.boosts, stat as keyof StatsTable, boost);
+	if (defender.hasAbility('Cotton Down'))
+		applyBoost(attacker.boosts, 'spe', -1);
 
 	for (let [stat, boost] of Object.entries(defenderBoosts))
 		applyBoost(defender.boosts, stat as keyof StatsTable, boost);

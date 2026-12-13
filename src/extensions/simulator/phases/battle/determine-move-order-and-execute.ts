@@ -9,7 +9,7 @@ import { PossibleBattleFieldState } from "../../turn-state";
 import { getFinalSpeed, hasBerry } from "../../utils";
 import { executeSwitch } from "../switching/execute-switch";
 import { getCpuPossibleActions } from "./cpu-move-selection";
-import { executeMove } from "./execute-move";
+import { executeMove, finishSpreadMove, SpreadMoveState } from "./execute-move";
 import { executeMegaEvolution } from "./mega-evolve";
 import { ActionLogEntry, MoveAction, PossibleAction, PossibleTrainerAction, SwitchAction } from "./move-selection.contracts";
 import { getPlayerPossibleActions } from "./player-move-selection";
@@ -243,7 +243,8 @@ export function executeMoveOnState(state: BattleFieldState, trainer: Trainer, ac
     }
 
     let descriptions: string[] = [];
-    for (const [index, defenderPosition] of targets.entries()) {
+    const spreadState: SpreadMoveState | undefined = spread ? { didDamage: false, attackerMoveEffectApplied: false } : undefined;
+    for (const defenderPosition of targets) {
         if (defenderPosition.volatileStatus?.invulnerable) {
             descriptions.push(`${defenderPosition.pokemon.name} avoided it`);
             continue;
@@ -252,8 +253,9 @@ export function executeMoveOnState(state: BattleFieldState, trainer: Trainer, ac
         const defenderHadBerry = hasBerry(defender);
         const targetField = actingTrainer.active.includes(defenderPosition) ?
             new Field({ ...field, defenderSide: field.attackerSide }) : field;
-        const executionResult = executeMove(actingPosition!.pokemon, defender, move, targetField, rng,
-            { firstTarget: index === 0, lastTarget: index === targets.length - 1 });
+        const executionResult = spreadState ?
+            executeMove(actingPosition!.pokemon, defender, move, targetField, rng, spreadState) :
+            executeMove(actingPosition!.pokemon, defender, move, targetField, rng);
         actingPosition!.pokemon = executionResult.attacker;
         if (defenderPosition !== actingPosition) defenderPosition.pokemon = executionResult.defender;
         if (defenderHadBerry && !hasBerry(executionResult.defender)) {
@@ -264,6 +266,7 @@ export function executeMoveOnState(state: BattleFieldState, trainer: Trainer, ac
         }
         descriptions.push(`${defender.name} (${defender.curHP()}/${defender.maxHP()} -> ${executionResult.defender.curHP()}/${executionResult.defender.maxHP()})`);
     }
+    if (spreadState) actingPosition!.pokemon = finishSpreadMove(actingPosition!.pokemon, move, spreadState);
     let moveDescription = move.isCrit ? `a CRIT ${move.name}` : move.name;
     let description = `${trainer.name}'s ${actingPosition} used ${moveDescription} on ${descriptions.join(', ')}`;
     if (trainer.name === "Player") {
