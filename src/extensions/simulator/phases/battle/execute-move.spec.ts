@@ -41,6 +41,60 @@ inGen(RunAndBun, ({ gen, calculate, Pokemon, Move }) => {
         let executionResult = executeMove(Clobbopus, Gossifleur, 'Rock Smash', new Field(), cpuRng);
         expect(executionResult.attacker.boosts.spe).toBe(-1);
       });
+
+      it.each([
+        ['Lightning Rod', 'Thunderbolt', 'spa'],
+        ['Storm Drain', 'Surf', 'spa'],
+        ['Motor Drive', 'Thunderbolt', 'spe'],
+        ['Sap Sipper', 'Energy Ball', 'atk'],
+      ])('%s absorbs %s and boosts %s', (ability, move, stat) => {
+        const attacker = Pokemon('Pikachu');
+        const defender = Pokemon('Marowak', { ability, item: 'Focus Sash' });
+        const result = executeMove(attacker, defender, move, new Field(), playerRng);
+        expect(result.defender.curHP()).toBe(defender.curHP());
+        expect(result.defender.boosts[stat as 'spa' | 'spe' | 'atk']).toBe(1);
+        expect(result.defender.item).toBe('Focus Sash');
+      });
+
+      it.each([
+        ['Volt Absorb', 'Thunderbolt'],
+        ['Water Absorb', 'Surf'],
+        ['Dry Skin', 'Surf'],
+      ])('%s heals on %s and caps at full HP', (ability, move) => {
+        const attacker = Pokemon('Pikachu');
+        const defender = Pokemon('Lanturn', { ability });
+        const injured = defender.clone({ curHP: defender.maxHP() - 1 });
+        expect(executeMove(attacker, injured, move, new Field(), playerRng).defender.curHP()).toBe(defender.maxHP());
+        const half = defender.clone({ curHP: Math.floor(defender.maxHP() / 2) });
+        expect(executeMove(attacker, half, move, new Field(), playerRng).defender.curHP())
+          .toBe(half.curHP() + Math.floor(half.maxHP() / 4));
+      });
+
+      it('activates Flash Fire for subsequent damage calculations', () => {
+        const attacker = Pokemon('Pikachu');
+        const defender = Pokemon('Arcanine', { ability: 'Flash Fire' });
+        const activated = executeMove(attacker, defender, 'Flamethrower', new Field(), playerRng).defender;
+        const target = Pokemon('Snorlax');
+        expect(activated.abilityOn).toBe(true);
+        expect(executeMove(activated.clone(), target, 'Flamethrower', new Field(), playerRng).defender.curHP())
+          .toBeLessThan(executeMove(defender, target, 'Flamethrower', new Field(), playerRng).defender.curHP());
+      });
+
+      it('does not absorb through Mold Breaker or protection', () => {
+        const attacker = Pokemon('Pikachu', { ability: 'Mold Breaker' });
+        const defender = Pokemon('Lanturn', { ability: 'Volt Absorb', curHP: 30 });
+        const bypassed = executeMove(attacker, defender, 'Thunderbolt', new Field(), playerRng);
+        expect(bypassed.defender.curHP()).toBeLessThan(defender.curHP());
+        const protectedField = new Field({ defenderSide: { isProtected: true } });
+        expect(executeMove(Pokemon('Pikachu'), defender, 'Thunderbolt', protectedField, playerRng).defender.curHP()).toBe(30);
+      });
+
+      it('absorbs matching status moves and clamps boosts', () => {
+        const defender = Pokemon('Marowak', { ability: 'Lightning Rod', boosts: { spa: 6 } });
+        const result = executeMove(Pokemon('Pikachu'), defender, 'Thunder Wave', new Field(), playerRng);
+        expect(result.defender.boosts.spa).toBe(6);
+        expect(result.defender.status).toBe('');
+      });
     });
 
     describe('Move effects', () => {

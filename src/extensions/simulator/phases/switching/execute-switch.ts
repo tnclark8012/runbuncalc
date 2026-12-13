@@ -11,6 +11,7 @@ export function executeSwitch(state: BattleFieldState, trainer: Trainer, action:
 
     if (initialActive) {
         // Add active Pokemon to end of party
+        if (initialActive.hasAbility('Flash Fire')) initialActive.abilityOn = false;
         actingTrainer.party.push(initialActive);
     }
 

@@ -1,18 +1,72 @@
 /* eslint-disable max-len */
 
 import {
-  Pokemon
+  Field, Pokemon
 } from '@smogon/calc';
+import { playerRng } from '../../../configuration';
 import { importTeam } from '../../helper';
-import { createMove } from '../../moveScoring';
-import { PokemonPosition, Trainer } from '../../moveScoring.contracts';
+import { calculateMoveResult, createMove } from '../../moveScoring';
+import { BattleFieldState, PokemonPosition, Trainer } from '../../moveScoring.contracts';
 import { inGen } from '../../test-helper';
-import { generateAllActionCombinations } from './determine-move-order-and-execute';
+import { executeMoveOnState, generateAllActionCombinations } from './determine-move-order-and-execute';
 import { MoveAction, PossibleTrainerAction } from './move-selection.contracts';
 
 const RunAndBun = 8;
 inGen(RunAndBun, ({gen, calculate, Pokemon, Move}) => {
   describe('Determine move order and execute', () => {
+    it('applies Discharge to both opponents and the ally without redirecting it', () => {
+      const emolga = Pokemon('Emolga');
+      const lanturn = Pokemon('Lanturn', { ability: 'Volt Absorb', curHP: 30 });
+      const seaking = Pokemon('Seaking', { ability: 'Lightning Rod', moves: ['Ice Beam'] });
+      const marowak = Pokemon('Marowak', { ability: 'Lightning Rod' });
+      const state = new BattleFieldState(
+        new Trainer('Player', [new PokemonPosition(emolga), new PokemonPosition(lanturn)], []),
+        new Trainer('CPU', [new PokemonPosition(seaking), new PokemonPosition(marowak)], []),
+        new Field({ gameType: 'Doubles' }));
+      const action: MoveAction = { type: 'move', pokemon: emolga,
+        move: { move: createMove(emolga, 'Discharge'), target: { type: 'opponent', slot: 0 } } };
+      const outcome = executeMoveOnState(state, state.player, action).outcome;
+      expect(outcome.cpu.active.map(p => p.pokemon.boosts.spa)).toEqual([1, 1]);
+      expect(outcome.player.active[1].pokemon.curHP()).toBe(30 + Math.floor(lanturn.maxHP() / 4));
+      expect(state.cpu.active[0].pokemon.boosts.spa).toBe(0);
+      const target = Pokemon('Grotle');
+      expect(calculateMoveResult(outcome.cpu.active[0].pokemon, target, 'Ice Beam', outcome.cpuField, playerRng).highestRollPerHitDamage[0])
+        .toBeGreaterThan(calculateMoveResult(seaking, target, 'Ice Beam', state.cpuField, playerRng).highestRollPerHitDamage[0]);
+    });
+
+    it.each([
+      ['Thunderbolt', 'Lightning Rod'],
+      ['Water Pulse', 'Storm Drain'],
+    ])('redirects %s to the fastest eligible %s', (move, ability) => {
+      const attacker = Pokemon('Pikachu');
+      const intended = Pokemon('Snorlax');
+      const slow = Pokemon('Marowak', { ability });
+      const fast = Pokemon('Jolteon', { ability });
+      const state = new BattleFieldState(
+        new Trainer('Player', [new PokemonPosition(attacker), new PokemonPosition(fast)], []),
+        new Trainer('CPU', [new PokemonPosition(intended), new PokemonPosition(slow)], []),
+        new Field({ gameType: 'Doubles' }));
+      const action: MoveAction = { type: 'move', pokemon: attacker,
+        move: { move: createMove(attacker, move), target: { type: 'opponent', slot: 0 } } };
+      const outcome = executeMoveOnState(state, state.player, action).outcome;
+      expect(outcome.player.active[1].pokemon.boosts.spa).toBe(1);
+      expect(outcome.cpu.active[0].pokemon.curHP()).toBe(intended.curHP());
+      expect(outcome.cpu.active[1].pokemon.boosts.spa).toBe(0);
+    });
+
+    it('uses the current attacker state rather than its originally selected state', () => {
+      const attacker = Pokemon('Seaking', { ability: 'Lightning Rod', moves: ['Ice Beam'] });
+      const target = Pokemon('Grotle');
+      const state = new BattleFieldState(
+        new Trainer('Player', [new PokemonPosition(attacker.clone({ boosts: { spa: 2 } }))], []),
+        new Trainer('CPU', [new PokemonPosition(target)], []), new Field());
+      const action: MoveAction = { type: 'move', pokemon: attacker,
+        move: { move: createMove(attacker, 'Ice Beam'), target: { type: 'opponent', slot: 0 } } };
+      const outcome = executeMoveOnState(state, state.player, action).outcome;
+      expect(outcome.player.active[0].pokemon.boosts.spa).toBe(2);
+      expect(outcome.cpu.active[0].pokemon.curHP()).toBeLessThan(target.curHP());
+    });
+
     it('generateAllActionCombinations', () => {
       let [Golurk, Flapple] = importTeam(`
 Golurk @ Lum Berry
