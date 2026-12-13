@@ -72,7 +72,9 @@ export function determineMoveOrderAndExecute(state: BattleFieldState): PossibleB
                 log.push({ action: updatedAction, description: `${actor} flinched and couldn't move!` });
             }
             else {
-                let executionResult = executeMoveOnState(newState,  newState.getTrainer(updatedAction.trainer), updatedAction.action as MoveAction);
+                const targetSlot = (updatedAction.action as MoveAction).move.target.slot;
+                const targetHasPendingMove = moves.some(move => !move.trainer.equals(updatedAction.trainer) && move.slot.slot === targetSlot);
+                let executionResult = executeMoveOnState(newState,  newState.getTrainer(updatedAction.trainer), updatedAction.action as MoveAction, targetHasPendingMove);
                 newState = executionResult.outcome;
                 log.push(...executionResult.log);
             }
@@ -173,7 +175,7 @@ function getPossibleActionsForAllSlots(state: BattleFieldState): Array<PossibleT
     return possibleActionsByPokemon;
 }
 
-function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: MoveAction): { outcome: BattleFieldState, log: ActionLogEntry[]} {
+function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: MoveAction, targetHasPendingMove: boolean): { outcome: BattleFieldState, log: ActionLogEntry[]} {
     let newState = state.clone();
 
     let target = action.move.target;
@@ -181,6 +183,14 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
     let actingPosition = trainer.getActivePokemon(action.pokemon);
     let actingPokemon = actingPosition!.pokemon;
     const moveName = action.move.move.name;
+
+    if (moveName === 'Fake Out' && !actingPosition!.firstTurnOut) {
+        const description = `${trainer.name}'s ${actingPosition} used ${moveName}, but it failed!`;
+        return {
+            outcome: newState,
+            log: [{ action: { trainer, pokemon: actingPosition!, action: { ...action, probability: -1 }, slot: { slot: target.slot } }, description }]
+        };
+    }
     
     // Check if this is a two-turn move
     if (isTwoTurnMove(moveName)) {
@@ -248,7 +258,8 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
             berryConsumed: true
         };
     }
-    if (action.move.move.name === 'Fake Out') {
+    if (moveName === 'Fake Out' && targetHasPendingMove && executionResult.didDamage &&
+        !targetActive.pokemon.hasAbility('Inner Focus', 'Shield Dust')) {
         defenderPosition.volatileStatus = {
             ...defenderPosition.volatileStatus,
             flinched: true

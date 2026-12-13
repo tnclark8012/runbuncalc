@@ -7,9 +7,9 @@ import { MoveResult } from '../../moveScoring.contracts';
 import { notImplemented } from '../../notImplementedError';
 import { applyBoost, getHPAfterDamage, getPercentageOfMaxHP, isSuperEffective } from '../../utils';
 
-export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon };
-export function executeMove(attacker: Pokemon, defender: Pokemon, move: string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon };
-export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon } {
+export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon, didDamage: boolean };
+export function executeMove(attacker: Pokemon, defender: Pokemon, move: string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon, didDamage: boolean };
+export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy): { attacker: Pokemon, defender: Pokemon, didDamage: boolean } {
 	const move = typeof moveOrMoveName === 'string' ? createMove(attacker, moveOrMoveName) : moveOrMoveName;
 
 	attacker = attacker.clone();
@@ -20,6 +20,7 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 	let defenderHp = defender.curHP();
 	let defenderMaxHP = defender.maxHP();
 	let attackerMaxHP = attacker.maxHP();
+	let didDamage = false;
 
 	for (let i = 0; i < attackerRng.getHits(moveResult); i++) {
 		if (attacker.hasAbility('Libero') || attacker.hasAbility('Protean'))
@@ -33,6 +34,7 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 		const recoveryPerHit = Array.isArray(moveRecoveryPerHit.recovery) ? moveRecoveryPerHit.recovery.at(-1) ?? 0 : moveRecoveryPerHit.recovery[0];
 		const moveRecoilPerHit = getPerHitMoveRecoil(attacker, defender, moveResult);
 		const damagePerHit = attackerRng.getDamageRollPerHit(moveResult);
+		didDamage ||= damagePerHit[i] > 0;
 		const abilityRecoilPerHit = getPerHitAbilityRecoil(attacker, moveResult.move, defender);
 		const statusAfterHit = getStatusAfterHit(attacker, defender, moveResult, attackerRng);
 		defenderHp = getHPAfterDamage(defender, defenderHp, defenderMaxHP, damagePerHit[i]);
@@ -56,7 +58,7 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 
 	defender = defender.clone({ curHP: defenderHp});
 	
-	return { attacker, defender };
+	return { attacker, defender, didDamage };
 }
 
 function getPerHitMoveRecoil(attacker: Pokemon, defender: Pokemon, moveResult: MoveResult): number {

@@ -1,18 +1,108 @@
 /* eslint-disable max-len */
 
 import {
-  Pokemon
+  Field, Pokemon
 } from '@smogon/calc';
+import { attack, Heuristics, PlannedPlayerActionProvider } from '../../../configuration';
 import { importTeam } from '../../helper';
 import { createMove } from '../../moveScoring';
-import { PokemonPosition, Trainer } from '../../moveScoring.contracts';
+import { BattleFieldState, CpuTrainer, PlayerTrainer, PokemonPosition, Trainer } from '../../moveScoring.contracts';
 import { inGen } from '../../test-helper';
-import { generateAllActionCombinations } from './determine-move-order-and-execute';
+import { runTurn } from '../../turn-state';
+import * as endOfTurnAbilities from '../turn-end/end-of-turn-abilities';
+import * as cpuSelection from './cpu-move-selection';
+import { determineMoveOrderAndExecute, generateAllActionCombinations } from './determine-move-order-and-execute';
 import { MoveAction, PossibleTrainerAction } from './move-selection.contracts';
 
 const RunAndBun = 8;
 inGen(RunAndBun, ({gen, calculate, Pokemon, Move}) => {
   describe('Determine move order and execute', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+      Heuristics.playerActionProvider = undefined;
+    });
+
+    function fakeOutScenario(options: { firstTurn?: boolean, target?: string, ability?: string, playerAbility?: string, cpuMove?: string, invulnerable?: boolean } = {}) {
+      const [player, cpu] = importTeam(`
+Lopunny
+Level: 50
+Ability: ${options.playerAbility || 'Limber'}
+- Fake Out
+
+${options.target || 'Blissey'}
+Level: 50
+Ability: ${options.ability || 'Natural Cure'}
+- ${options.cpuMove || 'Tackle'}
+`);
+      const state = new BattleFieldState(
+        new PlayerTrainer([new PokemonPosition(player, options.firstTurn ?? true)], []),
+        new CpuTrainer([new PokemonPosition(cpu, true, options.invulnerable ? { invulnerable: true } : undefined)], []),
+        new Field(),
+        1
+      );
+      Heuristics.playerActionProvider = new PlannedPlayerActionProvider([[attack(player, 'Fake Out')]]);
+      jest.spyOn(cpuSelection, 'getCpuPossibleActions').mockImplementation((_state, position) => [{
+        type: 'move', pokemon: position.pokemon, probability: 1,
+        move: { move: createMove(position.pokemon, options.cpuMove || 'Tackle'), target: { type: 'opponent', slot: 0 } }
+      }]);
+      return state;
+    }
+
+    test('Fake Out hits and prevents a pending move', () => {
+      const state = fakeOutScenario();
+      const result = determineMoveOrderAndExecute(state)[0];
+      expect(result.state.cpu.active[0].pokemon.curHP()).toBeLessThan(state.cpu.active[0].pokemon.curHP());
+      expect(result.history.some(entry => entry.description.includes("flinched"))).toBe(true);
+      expect(result.state.player.active[0].pokemon.curHP()).toBe(state.player.active[0].pokemon.curHP());
+      expect(result.state.cpu.active[0].volatileStatus?.flinched).toBeUndefined();
+    });
+
+    test('planned Fake Out fails after the first turn', () => {
+      const state = fakeOutScenario({ firstTurn: false });
+      const result = determineMoveOrderAndExecute(state)[0];
+      expect(result.state.cpu.active[0].pokemon.curHP()).toBe(state.cpu.active[0].pokemon.curHP());
+      expect(result.history.some(entry => entry.description.includes('but it failed'))).toBe(true);
+      expect(result.history.some(entry => entry.description.includes("flinched"))).toBe(false);
+    });
+
+    test.each(['Inner Focus', 'Shield Dust'])('%s prevents flinching', ability => {
+      const state = fakeOutScenario({ ability });
+      const result = determineMoveOrderAndExecute(state)[0];
+      expect(result.state.cpu.active[0].pokemon.curHP()).toBeLessThan(state.cpu.active[0].pokemon.curHP());
+      expect(result.history.some(entry => entry.description.includes('flinched'))).toBe(false);
+      expect(result.state.player.active[0].pokemon.curHP()).toBeLessThan(state.player.active[0].pokemon.curHP());
+    });
+
+    test.each([
+      { target: 'Sableye', ability: 'Prankster' },
+      { invulnerable: true }
+    ])('Fake Out does not flinch an unhittable target: %o', options => {
+      const state = fakeOutScenario(options);
+      const result = determineMoveOrderAndExecute(state)[0];
+      expect(result.history.some(entry => entry.description.includes('flinched'))).toBe(false);
+      expect(result.state.cpu.active[0].pokemon.curHP()).toBe(state.cpu.active[0].pokemon.curHP());
+    });
+
+    test('Fake Out does not flinch a target that already moved', () => {
+      const state = fakeOutScenario({ target: 'Crobat', ability: 'Infiltrator', playerAbility: 'Inner Focus', cpuMove: 'Fake Out' });
+      const result = determineMoveOrderAndExecute(state)[0];
+      expect(result.history.filter(entry => entry.description.includes('used Fake Out'))).toHaveLength(2);
+      expect(result.history.some(entry => entry.description.includes('flinched'))).toBe(false);
+      expect(result.state.cpu.active[0].volatileStatus?.flinched).toBeUndefined();
+    });
+
+    test('end of turn clears flinching without clearing other volatile status', () => {
+      const state = fakeOutScenario();
+      state.turnNumber = 0;
+      jest.spyOn(endOfTurnAbilities, 'applyEndOfTurnAbilities').mockImplementation(s => {
+        const result = s.clone();
+        result.cpu.active[0].volatileStatus = { flinched: true, berryConsumed: true };
+        return result;
+      });
+      const result = runTurn(state)[0].state;
+      expect(result.cpu.active[0].volatileStatus).toEqual({ berryConsumed: true });
+    });
+
     it('generateAllActionCombinations', () => {
       let [Golurk, Flapple] = importTeam(`
 Golurk @ Lum Berry

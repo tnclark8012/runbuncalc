@@ -12,6 +12,27 @@ import { isMoveAction, PossibleAction } from './move-selection.contracts';
 import { getPlayerPossibleActions } from './player-move-selection';
 
 describe('Player Move Selection', () => {
+  test.each([true, false])('Fake Out availability with firstTurnOut=%s', firstTurnOut => {
+    let [player, cpu] = importTeam(`
+Lopunny @ Lopunnite
+- Fake Out
+- Quick Attack
+
+Blissey
+- Tackle
+`);
+    const state = new BattleFieldState(
+      new PlayerTrainer([new PokemonPosition(player, firstTurnOut)], []),
+      new CpuTrainer([new PokemonPosition(cpu, true)], []),
+      new Field()
+    );
+    const moves = getPlayerPossibleActions(state)[0]
+      .map(a => a.action)
+      .filter(isMoveAction);
+    expect(moves.filter(a => a.move.move.name === 'Fake Out')).toHaveLength(firstTurnOut ? 2 : 0);
+    expect(moves.filter(a => a.move.move.name === 'Quick Attack')).toHaveLength(2);
+  });
+
   describe('Mega evolution', () => {
     test(`Considers mega evolving`, () => {
       let [Lopunny, Aerodactyl] = importTeam(`
@@ -55,7 +76,7 @@ Level: 100
 function getPlayerActionsFor1v1(playerPokemon: Pokemon, cpuPokemon: Pokemon): PossibleAction[] {
   const state = new BattleFieldState(
     new PlayerTrainer(
-      [new PokemonPosition(playerPokemon)],
+      [new PokemonPosition(playerPokemon, true)],
       [],
     ),
     new CpuTrainer(

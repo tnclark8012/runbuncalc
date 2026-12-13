@@ -67,6 +67,8 @@ function endTurn(state: BattleFieldState): BattleFieldState {
         public override visitActivePokemon(pokemon: PokemonPosition): PokemonPosition {
             const newPosition = pokemon.clone();
             newPosition.firstTurnOut = false;
+            if (newPosition.volatileStatus)
+                delete newPosition.volatileStatus.flinched;
             return newPosition;
         }
     }
