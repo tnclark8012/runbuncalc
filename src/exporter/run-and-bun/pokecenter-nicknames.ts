@@ -1,6 +1,6 @@
 import {encodeGBAString} from '../charmap';
 
-export const POKECENTER_NICKNAME_OVERRIDE = {enabled: true};
+export const POKECENTER_NICKNAME_OVERRIDE = {enabled: false};
 
 const NICKNAMES = ['Baby', '2', 'Coming', 'June', '2027', '!'];
 

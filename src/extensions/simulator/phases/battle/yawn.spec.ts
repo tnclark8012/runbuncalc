@@ -48,7 +48,7 @@ describe('Yawn', () => {
     const outcomes = runTurn(first.state);
     expect(outcomes).toHaveLength(3);
     expect(outcomes.map(o => o.probability)).toEqual([1 / 3, 1 / 3, 1 / 3]);
-    expect(outcomes.map(o => o.state.cpu.active[0].volatileStatus?.sleepTurnsRemaining)).toEqual([1, 2, 3]);
+    expect(outcomes.map(o => o.state.cpu.active[0].volatileStatus?.sleepTurns)).toEqual([2, 3, 4]);
     for (const outcome of outcomes) {
       expect(outcome.state.cpu.active[0].pokemon.status).toBe('slp');
       expect(outcome.state.cpu.active[0].volatileStatus?.drowsyTurnsRemaining).toBeUndefined();
@@ -123,8 +123,8 @@ describe('Yawn', () => {
   it('does not carry flinch into the next turn while asleep', () => {
     const state = createState();
     state.cpu.active[0].pokemon.status = 'slp';
-    state.cpu.active[0].volatileStatus = { sleepTurnsRemaining: 1, flinched: true };
-    const [outcome] = determineMoveOrderAndExecute(state);
+    state.cpu.active[0].volatileStatus = { sleepTurns: 2, flinched: true };
+    const [outcome] = runTurn(state);
     expect(outcome.state.cpu.active[0].volatileStatus?.flinched).toBeUndefined();
   });
 
@@ -132,11 +132,11 @@ describe('Yawn', () => {
     let state = createState();
     state.player.active[0].pokemon.moves = [new Move(8, 'Splash').name];
     state.cpu.active[0].pokemon.status = 'slp';
-    state.cpu.active[0].volatileStatus = { sleepTurnsRemaining: duration };
+    state.cpu.active[0].volatileStatus = { sleepTurns: duration + 1 };
     for (let turn = 0; turn < duration; turn++) {
       const [outcome] = determineMoveOrderAndExecute(state);
       expect(outcome.history.some(entry => entry.description.includes('fast asleep'))).toBe(true);
-      expect(outcome.state.cpu.active[0].volatileStatus?.sleepTurnsRemaining).toBe(duration - turn - 1);
+      expect(outcome.state.cpu.active[0].volatileStatus?.sleepTurns).toBe(duration - turn);
       state = outcome.state;
     }
     const [awake] = determineMoveOrderAndExecute(state);
@@ -192,8 +192,23 @@ describe('Yawn', () => {
     expect(outcomes).toHaveLength(9);
     expect(outcomes.reduce((total, outcome) => total + outcome.probability, 0)).toBeCloseTo(0.5);
     expect(new Set(outcomes.map(o => [
-      o.state.player.active[0].volatileStatus?.sleepTurnsRemaining,
-      o.state.cpu.active[0].volatileStatus?.sleepTurnsRemaining
+      o.state.player.active[0].volatileStatus?.sleepTurns,
+      o.state.cpu.active[0].volatileStatus?.sleepTurns
     ].join(','))).size).toBe(9);
+  });
+
+  it('combines status proc branches with Yawn resolution', () => {
+    const state = createState();
+    state.cpu.active[0].pokemon = new Pokemon(8, 'Snorlax', { moves: ['Splash'] });
+    const [first] = runTurn(state);
+    first.state.player.active[0].pokemon.moves = [new Move(8, 'Discharge').name];
+    const outcomes = runTurn(first.state);
+    const paralyzed = outcomes.filter(outcome => outcome.state.cpu.active[0].pokemon.status === 'par');
+    const asleep = outcomes.filter(outcome => outcome.state.cpu.active[0].pokemon.status === 'slp');
+    expect(paralyzed).toHaveLength(1);
+    expect(paralyzed[0].probability).toBeCloseTo(0.3);
+    expect(asleep).toHaveLength(3);
+    for (const outcome of asleep) expect(outcome.probability).toBeCloseTo(0.7 / 3);
+    expect(outcomes.reduce((total, outcome) => total + outcome.probability, 0)).toBeCloseTo(1);
   });
 });

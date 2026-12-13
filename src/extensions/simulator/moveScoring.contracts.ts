@@ -17,8 +17,8 @@ export interface VolatileStatus {
 	flinched?: boolean;
 	/** End-of-turn checks remaining before Yawn induces sleep */
 	drowsyTurnsRemaining?: number;
-	/** Turns of sleep remaining before the Pokemon can act */
-	sleepTurnsRemaining?: number;
+	/** Remaining turns of sleep before waking */
+	sleepTurns?: number;
 }
 
 export interface MoveConsideration {

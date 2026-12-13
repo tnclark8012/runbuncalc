@@ -35,9 +35,9 @@ export function applyEndOfTurnYawnEffects(state: BattleFieldState): PossibleBatt
           return [outcome];
         }
 
-        return [1, 2, 3].map(sleepTurnsRemaining => {
+        return [2, 3, 4].map(sleepTurns => {
           const nextState = outcome.state.clone();
-          nextState.getTrainer(trainer).active[slot].volatileStatus!.sleepTurnsRemaining = sleepTurnsRemaining;
+          nextState.getTrainer(trainer).active[slot].volatileStatus!.sleepTurns = sleepTurns;
           return { ...outcome, state: nextState, probability: outcome.probability / 3 };
         });
       });
