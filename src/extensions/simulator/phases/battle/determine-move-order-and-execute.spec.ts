@@ -139,6 +139,25 @@ Ability: ${options.ability || 'Natural Cure'}
       expect(result.state.cpu.active[0].volatileStatus?.berryConsumed).toBe(true);
     });
 
+    test('Fake Out checks the actual allied target for a pending move', () => {
+      const attacker = Pokemon('Lopunny');
+      const ally = Pokemon('Snorlax');
+      const opponent = Pokemon('Blissey');
+      const state = new BattleFieldState(
+        new PlayerTrainer([new PokemonPosition(attacker, true), new PokemonPosition(ally, true)], []),
+        new CpuTrainer([new PokemonPosition(opponent, true)], []),
+        new Field({ gameType: 'Doubles' }));
+      const action: MoveAction = { type: 'move', pokemon: attacker,
+        move: { move: createMove(attacker, 'Fake Out'), target: { type: 'ally', slot: 1 } } };
+      const pending: PossibleTrainerAction = {
+        trainer: state.player, pokemon: state.player.active[1], slot: { slot: 1 },
+        action: { type: 'move', pokemon: ally, probability: 1,
+          move: { move: createMove(ally, 'Tackle'), target: { type: 'opponent', slot: 0 } } }
+      };
+      expect(executeMoveOnState(state, state.player, action, [pending]).outcome.player.active[1].volatileStatus?.flinched).toBe(true);
+      expect(executeMoveOnState(state, state.player, action, []).outcome.player.active[1].volatileStatus?.flinched).toBeUndefined();
+    });
+
     test('planned Fake Out fails after the first turn', () => {
       const state = fakeOutScenario({ firstTurn: false });
       const result = determineMoveOrderAndExecute(state)[0];

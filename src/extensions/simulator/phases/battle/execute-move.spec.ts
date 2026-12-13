@@ -89,6 +89,14 @@ inGen(RunAndBun, ({ gen, calculate, Pokemon, Move }) => {
         expect(executeMove(Pokemon('Pikachu'), defender, 'Thunderbolt', protectedField, playerRng).defender.curHP()).toBe(30);
       });
 
+      it('reports no damage for absorbed and protected hits', () => {
+        const attacker = Pokemon('Pikachu');
+        const defender = Pokemon('Lanturn', { ability: 'Volt Absorb' });
+        expect(executeMove(attacker, defender, 'Thunderbolt', new Field(), playerRng).didDamage).toBe(false);
+        expect(executeMove(attacker, defender, 'Fake Out',
+          new Field({ defenderSide: { isProtected: true } }), playerRng).didDamage).toBe(false);
+      });
+
       it('absorbs matching status moves and clamps boosts', () => {
         const defender = Pokemon('Marowak', { ability: 'Lightning Rod', boosts: { spa: 6 } });
         const result = executeMove(Pokemon('Pikachu'), defender, 'Thunder Wave', new Field(), playerRng);
