@@ -121,6 +121,27 @@ Level: 50
       expect(result.cpu.active[0].volatileStatus).toEqual({ berryConsumed: true });
     });
 
+    test.each([
+      { status: 'par' as const, expectedProbabilities: [0.25, 0.75], blockedText: 'fully paralyzed' },
+      { status: 'frz' as const, expectedProbabilities: [0.2, 0.8], blockedText: 'frozen solid' }
+    ])('$status branches whether the Pokémon can act', ({ status, expectedProbabilities, blockedText }) => {
+      const state = statusScenario(status);
+      const results = determineMoveOrderAndExecute(state);
+
+      expect(results.map(result => result.probability).sort()).toEqual(expectedProbabilities.sort());
+      expect(results.some(result => result.history.some(entry => entry.description.includes(blockedText)))).toBe(true);
+    });
+
+    test('tracks sleep turns and prevents actions until waking', () => {
+      const state = statusScenario('slp');
+      const results = determineMoveOrderAndExecute(state);
+
+      expect(results).toHaveLength(3);
+      expect(results.map(result => result.probability)).toEqual([1 / 3, 1 / 3, 1 / 3]);
+      expect(results.every(result => result.history.some(entry => entry.description.includes('fast asleep')))).toBe(true);
+      expect(results.map(result => result.state.cpu.active[0].volatileStatus?.sleepTurns).sort()).toEqual([1, 2, 3]);
+    });
+
     it('generateAllActionCombinations', () => {
       let [Golurk, Flapple] = importTeam(`
 Golurk @ Lum Berry
@@ -192,6 +213,34 @@ IVs: 24 HP / 10 Atk / 21 Def / 16 SpA / 28 SpD / 18 Spe
 });
   });
 });
+
+function statusScenario(status: 'par' | 'slp' | 'frz'): BattleFieldState {
+  const [player, cpu] = importTeam(`
+Pikachu
+Level: 50
+Ability: Lightning Rod
+- Tackle
+
+Snorlax
+Level: 50
+Ability: Immunity
+- Tackle
+`);
+  cpu.status = status;
+  const state = new BattleFieldState(
+    new PlayerTrainer([new PokemonPosition(player, true)], []),
+    new CpuTrainer([new PokemonPosition(cpu, true)], []),
+    new Field()
+  );
+  Heuristics.playerActionProvider = new PlannedPlayerActionProvider([[attack(player, 'Tackle')]]);
+  jest.spyOn(cpuSelection, 'getCpuPossibleActions').mockImplementation((_state, position) => [{
+    type: 'move',
+    pokemon: position.pokemon,
+    probability: 1,
+    move: { move: createMove(position.pokemon, 'Tackle'), target: { type: 'opponent', slot: 0 } }
+  }]);
+  return state;
+}
 
 function generateEqualLikelyhoodActions(trainer: Trainer, pokemon: Pokemon, targets: Pokemon[]): PossibleTrainerAction[] {
     let possibleActions: PossibleTrainerAction[] = [];

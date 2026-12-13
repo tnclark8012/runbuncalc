@@ -15,6 +15,8 @@ export interface VolatileStatus {
 	berryConsumed?: boolean;
 	/** Flinched */
 	flinched?: boolean;
+	/** Remaining turns of sleep before waking */
+	sleepTurns?: number;
 }
 
 export interface MoveConsideration {
