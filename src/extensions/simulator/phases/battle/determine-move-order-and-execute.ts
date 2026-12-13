@@ -1,15 +1,16 @@
 import { Field, Move } from "@smogon/calc";
 import { Side } from "@smogon/calc";
 import { cpuRng, Heuristics, playerRng } from "../../../configuration";
-import { PokemonPositionReplacer, PokemonReplacer } from "../../battle-field-state-visitor";
 import { isTwoTurnMove, makesInvulnerable } from "../../move-properties";
+import { PokemonReplacer } from "../../battle-field-state-visitor";
+import { calculateMoveResult } from "../../moveScoring";
 import { BattleFieldState, PokemonPosition, Trainer } from "../../moveScoring.contracts";
 import { TrainerActionPokemonReplacer } from "../../possible-trainer-action-visitor";
 import { PossibleBattleFieldState } from "../../turn-state";
 import { getFinalSpeed, hasBerry } from "../../utils";
 import { executeSwitch } from "../switching/execute-switch";
 import { getCpuPossibleActions } from "./cpu-move-selection";
-import { executeMoveOutcomes } from "./execute-move";
+import { executeMoveOutcomes, finishSpreadMove, SpreadMoveState } from "./execute-move";
 import { executeMegaEvolution } from "./mega-evolve";
 import { ActionLogEntry, MoveAction, PossibleAction, PossibleTrainerAction, SwitchAction } from "./move-selection.contracts";
 import { getPlayerPossibleActions } from "./player-move-selection";
@@ -77,10 +78,6 @@ export function determineMoveOrderAndExecute(state: BattleFieldState): PossibleB
                     }];
                 }
 
-                const targetSlot = (updatedAction.action as MoveAction).move.target.slot;
-                const targetHasPendingMove = pendingMoves.some(move =>
-                    !move.trainer.equals(updatedAction.trainer) && move.slot.slot === targetSlot &&
-                    getPokemon(branch.state, move).pokemon.curHP() > 0);
                 const readiness = getMoveReadiness(branch.state, updatedAction);
                 return readiness.flatMap(readinessOutcome => {
                     const readinessBranch = {
@@ -98,7 +95,7 @@ export function determineMoveOrderAndExecute(state: BattleFieldState): PossibleB
                         readinessOutcome.state,
                         readinessOutcome.state.getTrainer(updatedAction.trainer),
                         updatedAction.action as MoveAction,
-                        targetHasPendingMove
+                        pendingMoves
                     );
                     return executionResults.map(executionResult => ({
                         ...readinessBranch,
@@ -275,14 +272,17 @@ interface MoveExecutionBranch {
     outcome: BattleFieldState;
     log: ActionLogEntry[];
     probability: number;
+    spreadMoveState?: SpreadMoveState;
 }
 
-function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: MoveAction, targetHasPendingMove: boolean): MoveExecutionBranch[] {
+export function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: MoveAction, pendingMoves: PossibleTrainerAction[] = []): MoveExecutionBranch[] {
     let newState = state.clone();
-
     let target = action.move.target;
-    let targetActive = trainer.name === "Player" ? newState.cpu.active[target.slot] : newState.player.active[target.slot];
-    let actingPosition = trainer.getActivePokemon(action.pokemon);
+    let actingTrainer = newState.getTrainer(trainer);
+    let opponent = newState.getOpponent(trainer);
+    let targetActive = target.type === 'self' ? actingTrainer.getActivePokemon(action.pokemon)! :
+        target.type === 'ally' ? actingTrainer.active[target.slot] : opponent.active[target.slot];
+    let actingPosition = actingTrainer.getActivePokemon(action.pokemon);
     let actingPokemon = actingPosition!.pokemon;
     const moveName = action.move.move.name;
 
@@ -302,17 +302,12 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
         
         if (isCharging && !actingPokemon.hasItem('Power Herb')) {
             // Turn 1: Set up charging state, no damage
-            const updatedPosition = new PokemonPosition(
-                actingPokemon.clone(),
-                actingPosition!.firstTurnOut,
-                {
-                    chargingMove: moveName,
-                    invulnerable: makesInvulnerable(moveName),
-                    turnsRemaining: 1
-                }
-            );
-
-            newState = PokemonPositionReplacer.replace(newState, actingPosition!, updatedPosition);
+            actingPosition!.volatileStatus = {
+                ...actingPosition!.volatileStatus,
+                chargingMove: moveName,
+                invulnerable: makesInvulnerable(moveName),
+                turnsRemaining: 1
+            };
             
             const description = `${trainer.name}'s ${actingPosition} began charging ${moveName}!`;
             return [{
@@ -325,81 +320,138 @@ function executeMoveOnState(state: BattleFieldState, trainer: Trainer, action: M
             }];
         } else {
             // Turn 2: Execute the move and clear volatile status
-            const updatedPosition = new PokemonPosition(
-                actingPokemon.clone({ item: actingPokemon.item === 'Power Herb' ? undefined : actingPokemon.item }),
-                actingPosition!.firstTurnOut,
-                undefined // Clear volatile status
-            );
-            
-            // Replace the Pokemon position in state before calculating
-            newState = PokemonPositionReplacer.replace(newState, updatedPosition);
+            if (actingPokemon.item === 'Power Herb') actingPokemon.item = undefined;
+            if (actingPosition!.volatileStatus) {
+                delete actingPosition!.volatileStatus.chargingMove;
+                delete actingPosition!.volatileStatus.invulnerable;
+                delete actingPosition!.volatileStatus.turnsRemaining;
+            }
         }
     }
     
-    // Check if target is invulnerable
-    if (targetActive.volatileStatus?.invulnerable) {
-        const description = `${trainer.name}'s ${actingPosition} used ${moveName}, but ${targetActive.pokemon.name} avoided it!`;
-        return [{
-            outcome: newState, 
-            probability: 1,
-            log: [{ 
-                action: { trainer, pokemon: actingPosition!, action: { ...action, probability: -1 }, slot: { slot: target.slot }}, 
-                description 
-            }] 
-        }];
+    const isPlayer = trainer.name === "Player";
+    const field = isPlayer ? newState.playerField : newState.cpuField;
+    const rng = isPlayer ? playerRng : cpuRng;
+    const move = action.move.move;
+    const spread = newState.isDoubles && (move.target === 'allAdjacent' || move.target === 'allAdjacentFoes');
+    let targetPositions: Array<{ trainer: Trainer; slot: number }>;
+    if (spread) {
+        targetPositions = opponent.active
+            .map((_, slot) => ({ trainer: opponent, slot }))
+            .concat(move.target === 'allAdjacent'
+                ? actingTrainer.active
+                    .map((_, slot) => ({ trainer: actingTrainer, slot }))
+                    .filter(({ slot }) => slot !== actingTrainer.active.indexOf(actingPosition!))
+                : []);
+        targetPositions = targetPositions.filter(({ trainer: targetTrainer, slot }) =>
+            targetTrainer.active[slot].pokemon.curHP() > 0);
+    } else {
+        if (newState.isDoubles && target.type !== 'self' && (move.target === 'any' || move.target === 'normal')) {
+            const effectiveMove = calculateMoveResult(actingPokemon, targetActive.pokemon, move, field, rng).move;
+            const ability = effectiveMove.hasType('Electric') ? 'Lightning Rod' : effectiveMove.hasType('Water') ? 'Storm Drain' : undefined;
+            if (ability) {
+                const redirectors = [...actingTrainer.active, ...opponent.active]
+                    .filter(p => p !== actingPosition && p.pokemon.curHP() > 0 && p.pokemon.hasAbility(ability))
+                    .sort((a, b) => getFinalSpeed(b.pokemon, newState.getfield(b), newState.getSide(b)) -
+                        getFinalSpeed(a.pokemon, newState.getfield(a), newState.getSide(a)));
+                if (redirectors.length) targetActive = redirectors[0];
+            }
+        }
+        const targetTrainer = actingTrainer.active.includes(targetActive) ? actingTrainer : opponent;
+        targetPositions = [{ trainer: targetTrainer, slot: targetTrainer.active.indexOf(targetActive) }];
     }
 
-    // Normal move execution
-    // TODO: Refactor to support dynamic speed similarly, or unburden
-    const defenderHadBerry = hasBerry(targetActive.pokemon);
-    const attackerHadBerry = hasBerry(actingPokemon);
-    const isPlayer = trainer.name === "Player";
-    const executionResults = executeMoveOutcomes(
-        actingPokemon,
-        targetActive.pokemon,
-        action.move.move,
-        isPlayer ? state.playerField : state.cpuField,
-        isPlayer ? playerRng : cpuRng,
-        targetHasPendingMove
-    );
+    const initialSpreadState = spread ? { didDamage: false, attackerMoveEffectApplied: false } : undefined;
+    let branches: MoveExecutionBranch[] = [{ outcome: newState, log: [], probability: 1, spreadMoveState: initialSpreadState }];
+    for (const { trainer: targetTrainer, slot } of targetPositions) {
+        branches = branches.flatMap(branch => {
+            const outcome = branch.outcome;
+            const attackerTrainer = outcome.getTrainer(trainer);
+            const defenderTrainer = outcome.getTrainer(targetTrainer);
+            const attackerPosition = attackerTrainer.getActivePokemon(action.pokemon)!;
+            const defenderPosition = defenderTrainer.active[slot];
+            if (defenderPosition.pokemon.curHP() <= 0) return [branch];
+            if (defenderPosition.volatileStatus?.invulnerable) {
+                return [{
+                ...branch,
+                log: [...branch.log, {
+                    action: { trainer, pokemon: attackerPosition, action: { ...action, probability: -1 }, slot: { slot: target.slot } },
+                    description: `${trainer.name}'s ${attackerPosition} used ${moveName}, but ${defenderPosition.pokemon.name} avoided it!`
+                }]
+                }];
+            }
 
-    return executionResults.map(executionResult => {
-        let outcome = PokemonReplacer.replace(newState, executionResult.attacker);
-        outcome = PokemonReplacer.replace(outcome, executionResult.defender);
-        const defenderPosition = outcome.getOpponent(trainer).getActivePokemon(executionResult.defender)!;
-        const attackerPosition = outcome.getTrainer(trainer).getActivePokemon(executionResult.attacker)!;
-        if (executionResult.sleepTurns !== undefined) {
-            defenderPosition.volatileStatus = { ...defenderPosition.volatileStatus, sleepTurns: executionResult.sleepTurns };
-        }
-        if (executionResult.attackerSleepTurns !== undefined) {
-            attackerPosition.volatileStatus = { ...attackerPosition.volatileStatus, sleepTurns: executionResult.attackerSleepTurns };
-        }
-        if (defenderHadBerry && !hasBerry(executionResult.defender)) {
-            defenderPosition.volatileStatus = { ...defenderPosition.volatileStatus, berryConsumed: true };
-        }
-        if (attackerHadBerry && !hasBerry(executionResult.attacker)) {
-            attackerPosition.volatileStatus = { ...attackerPosition.volatileStatus, berryConsumed: true };
-        }
-        if (executionResult.flinched && targetHasPendingMove && executionResult.didDamage &&
-            !targetActive.pokemon.hasAbility('Inner Focus', 'Shield Dust')) {
-            defenderPosition.volatileStatus = { ...defenderPosition.volatileStatus, flinched: true };
-        }
+            const attacker = attackerPosition.pokemon;
+            const defender = defenderPosition.pokemon;
+            const defenderHadBerry = hasBerry(defender);
+            const attackerHadBerry = hasBerry(attacker);
+            const targetField = targetTrainer.equals(attackerTrainer)
+                ? new Field({ ...outcome.getfield(defenderPosition), defenderSide: outcome.getSide(defenderPosition) })
+                : outcome.getfield(attackerPosition);
+            const targetHasPendingMove = pendingMoves.some(pending =>
+                pending.trainer.equals(targetTrainer) &&
+                getPokemon(outcome, pending).pokemon.equals(defender));
+            const executionResults = executeMoveOutcomes(
+                attacker,
+                defender,
+                move,
+                targetField,
+                rng,
+                targetHasPendingMove,
+                branch.spreadMoveState
+            );
 
-        const targetInitialHp = `${targetActive.pokemon.curHP()}/${targetActive.pokemon.maxHP()}`;
-        const targetEndingHp = `${executionResult.defender.curHP()}/${executionResult.defender.maxHP()}`;
-        const moveDescription = action.move.move.isCrit ? `a CRIT ${action.move.move.name}` : action.move.move.name;
-        const description = `${trainer.name}'s ${actingPosition} (${actingPokemon.curHP()}/${actingPokemon.maxHP()}) used ${moveDescription} on ${targetActive} (${targetInitialHp} -> ${targetEndingHp})`;
-        if (trainer.name === "Player") {
-            applyFieldEffects(outcome.field, outcome.playerSide, outcome.cpuSide, action.move.move);
+            return executionResults.map(executionResult => {
+                let resultState = PokemonReplacer.replace(outcome, executionResult.attacker);
+                const selfTarget = targetTrainer.equals(attackerTrainer) && defenderPosition.pokemon.equals(attackerPosition.pokemon);
+                if (!selfTarget) resultState = PokemonReplacer.replace(resultState, executionResult.defender);
+                const updatedAttackerPosition = resultState.getTrainer(trainer).getActivePokemon(executionResult.attacker)!;
+                const updatedDefenderPosition = resultState.getTrainer(targetTrainer).getActivePokemon(
+                selfTarget ? executionResult.attacker : executionResult.defender
+                )!;
+                if (executionResult.sleepTurns !== undefined) {
+                updatedDefenderPosition.volatileStatus = { ...updatedDefenderPosition.volatileStatus, sleepTurns: executionResult.sleepTurns };
+                }
+                if (executionResult.attackerSleepTurns !== undefined) {
+                updatedAttackerPosition.volatileStatus = { ...updatedAttackerPosition.volatileStatus, sleepTurns: executionResult.attackerSleepTurns };
+                }
+                if (defenderHadBerry && !hasBerry(executionResult.defender)) {
+                updatedDefenderPosition.volatileStatus = { ...updatedDefenderPosition.volatileStatus, berryConsumed: true };
+                }
+                if (attackerHadBerry && !hasBerry(executionResult.attacker)) {
+                updatedAttackerPosition.volatileStatus = { ...updatedAttackerPosition.volatileStatus, berryConsumed: true };
+                }
+                if (executionResult.flinched && targetHasPendingMove && executionResult.didDamage &&
+                !defender.hasAbility('Inner Focus', 'Shield Dust')) {
+                updatedDefenderPosition.volatileStatus = { ...updatedDefenderPosition.volatileStatus, flinched: true };
+                }
+                if (trainer.name === "Player") {
+                applyFieldEffects(resultState.field, resultState.playerSide, resultState.cpuSide, move);
+                } else {
+                applyFieldEffects(resultState.field, resultState.cpuSide, resultState.playerSide, move);
+                }
+                const targetInitialHp = `${defender.curHP()}/${defender.maxHP()}`;
+                const targetEndingHp = `${executionResult.defender.curHP()}/${executionResult.defender.maxHP()}`;
+                const moveDescription = move.isCrit ? `a CRIT ${move.name}` : move.name;
+                const description = `${trainer.name}'s ${attackerPosition} (${attacker.curHP()}/${attacker.maxHP()}) used ${moveDescription} on ${defenderPosition} (${targetInitialHp} -> ${targetEndingHp})`;
+                return {
+                outcome: resultState,
+                probability: branch.probability * executionResult.probability,
+                log: [...branch.log, { action: { trainer, pokemon: attackerPosition, action: { ...action, probability: -1 }, slot: { slot: target.slot } }, description }],
+                spreadMoveState: executionResult.spreadMoveState
+                };
+            });
+        });
+    }
+
+    return branches.map(branch => {
+        let outcome = branch.outcome;
+        if (branch.spreadMoveState) {
+            const attackerPosition = outcome.getTrainer(trainer).getActivePokemon(action.pokemon)!;
+            const attacker = finishSpreadMove(attackerPosition.pokemon, move, branch.spreadMoveState);
+            outcome = PokemonReplacer.replace(outcome, attacker);
         }
-        else {
-            applyFieldEffects(outcome.field, outcome.cpuSide, outcome.playerSide, action.move.move);
-        }
-        return {
-            outcome,
-            probability: executionResult.probability,
-            log: [{ action: { trainer, pokemon: actingPosition!, action: { ...action, probability: -1 }, slot: { slot: target.slot }}, description }]
-        };
+        return { ...branch, outcome };
     });
 }
 

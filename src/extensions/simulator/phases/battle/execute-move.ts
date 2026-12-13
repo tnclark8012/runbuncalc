@@ -6,6 +6,11 @@ import { calculateMoveResult, createMove } from '../../moveScoring';
 import { MoveResult } from '../../moveScoring.contracts';
 import { applyBoost, getHPAfterDamage, getPercentageOfMaxHP, isSuperEffective, isTargetImmuneToMoveKind } from '../../utils';
 
+export interface SpreadMoveState {
+	didDamage: boolean;
+	attackerMoveEffectApplied: boolean;
+}
+
 export interface MoveExecutionOutcome {
 	attacker: Pokemon;
 	defender: Pokemon;
@@ -14,6 +19,7 @@ export interface MoveExecutionOutcome {
 	flinched: boolean;
 	sleepTurns?: number;
 	attackerSleepTurns?: number;
+	spreadMoveState?: SpreadMoveState;
 }
 
 interface ProcState {
@@ -28,13 +34,19 @@ interface ProcState {
 
 export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy): MoveExecutionOutcome;
 export function executeMove(attacker: Pokemon, defender: Pokemon, move: string, field: Field, attackerRng: RNGStrategy): MoveExecutionOutcome;
-export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy): MoveExecutionOutcome {
+export function executeMove(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy, spread: SpreadMoveState): MoveExecutionOutcome;
+export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName: Move | string, field: Field, attackerRng: RNGStrategy, spread?: SpreadMoveState): MoveExecutionOutcome {
 	const move = typeof moveOrMoveName === 'string' ? createMove(attacker, moveOrMoveName) : moveOrMoveName;
 
 	attacker = attacker.clone();
 	defender = defender.clone();
 	
 	let moveResult = calculateMoveResult(attacker, defender, move, field, attackerRng);
+	if (field.defenderSide.isProtected && !move.breaksProtect && !move.isZ && !attacker.isDynamaxed &&
+		!(attacker.hasAbility('Unseen Fist') && move.flags.contact)) return { attacker, defender, didDamage: false, probability: 1, flinched: false };
+	if (applyAbsorbAbility(attacker, defender, moveResult.move, field)) {
+		return { attacker, defender, didDamage: false, probability: 1, flinched: false };
+	}
 	let attackerHp = attacker.curHP();
 	let defenderHp = defender.curHP();
 	let defenderMaxHP = defender.maxHP();
@@ -53,6 +65,7 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 		const recoveryPerHit = Array.isArray(moveRecoveryPerHit.recovery) ? moveRecoveryPerHit.recovery.at(-1) ?? 0 : moveRecoveryPerHit.recovery[0];
 		const moveRecoilPerHit = getPerHitMoveRecoil(attacker, defender, moveResult);
 		const damagePerHit = attackerRng.getDamageRollPerHit(moveResult);
+		if (spread && damagePerHit[i] > 0) spread.didDamage = true;
 		didDamage ||= damagePerHit[i] > 0;
 		const abilityRecoilPerHit = getPerHitAbilityRecoil(attacker, moveResult.move, defender);
 		const statusAfterHit = getStatusAfterHit(attacker, defender, moveResult, attackerRng, field);
@@ -66,15 +79,15 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 		attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, moveRecoilPerHit);
 		attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, -recoveryPerHit);
 		attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, abilityRecoilPerHit);
-
 		attackerHp = consumeBerryAfterHit(attacker, attackerHp);
-		applyBoostsFromMoveHit(attacker, defender, move);
+		applyBoostsFromMoveHit(attacker, defender, move, !spread?.attackerMoveEffectApplied);
+		if (spread) spread.attackerMoveEffectApplied = true;
 
 		defenderHp = consumeBerryAfterHit(defender, defenderHp, move);
 	}
 
-	attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, getItemRecoil(attacker));
-	attackerHp = ['Explosion', 'Misty Explosion', 'Self-Destruct'].includes(move.name) ? 0 : attackerHp;
+	if (!spread) attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, getItemRecoil(attacker));
+	if (!spread && ['Explosion', 'Misty Explosion', 'Self-Destruct'].includes(move.name)) attackerHp = 0;
 	attacker = attacker.clone({ curHP: attackerHp });
 
 
@@ -85,7 +98,7 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 	return { attacker, defender, didDamage, probability: 1, flinched };
 }
 
-export function executeMoveOutcomes(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy, targetHasPendingMove: boolean): MoveExecutionOutcome[] {
+export function executeMoveOutcomes(attacker: Pokemon, defender: Pokemon, move: Move, field: Field, attackerRng: RNGStrategy, targetHasPendingMove: boolean, spread?: SpreadMoveState): MoveExecutionOutcome[] {
 	const moveResult = calculateMoveResult(attacker, defender, move, field, attackerRng);
 	let procStates: ProcState[] = [{
 		probability: 1,
@@ -152,6 +165,7 @@ export function executeMoveOutcomes(attacker: Pokemon, defender: Pokemon, move: 
 
 	const outcomes: MoveExecutionOutcome[] = [];
 	for (const procState of procStates) {
+		const spreadMoveState = spread ? { ...spread } : undefined;
 		const branchRng: RNGStrategy = {
 			...attackerRng,
 			doesAttackingStatusProc: () => procState.statusProc,
@@ -161,7 +175,9 @@ export function executeMoveOutcomes(attacker: Pokemon, defender: Pokemon, move: 
 			doesAttackingFlinchProc: () => procState.flinchProc,
 			getDefenderStatusEffect: () => procState.defendingAbilityStatus ?? ''
 		};
-		const result = executeMove(attacker, defender, move, field, branchRng);
+		const result = spreadMoveState ?
+			executeMove(attacker, defender, move, field, branchRng, spreadMoveState) :
+			executeMove(attacker, defender, move, field, branchRng);
 		const sleepTurns = result.defender.status === 'slp' && defender.status !== 'slp'
 			? [2, 3, 4]
 			: [undefined];
@@ -175,6 +191,7 @@ export function executeMoveOutcomes(attacker: Pokemon, defender: Pokemon, move: 
 		for (const sleepCombination of sleepCombinations) {
 			outcomes.push({
 				...result,
+				spreadMoveState,
 				probability: procState.probability / sleepCombinations.length,
 				sleepTurns: sleepCombination.defenderTurns,
 				attackerSleepTurns: sleepCombination.attackerTurns
@@ -277,6 +294,41 @@ function getFlinchChance(moveName: string): number {
 	if (['Bite', 'Rock Slide', 'Air Slash', 'Astonish', 'Fire Fang', 'Headbutt', 'Ice Fang', 'Iron Head', 'Stomp', 'Sky Attack', 'Icicle Crash', 'Zing Zap'].includes(moveName)) return 0.3;
 	if (moveName === 'Fake Out') return 1;
 	return 0;
+}
+
+export function finishSpreadMove(attacker: Pokemon, move: Move, spread: SpreadMoveState): Pokemon {
+	let hp = attacker.curHP();
+	if (spread.didDamage) hp = getHPAfterDamage(attacker, hp, attacker.maxHP(), getItemRecoil(attacker));
+	if (move.named('Explosion', 'Misty Explosion', 'Self-Destruct')) hp = 0;
+	return attacker.clone({ curHP: hp });
+}
+
+function applyAbsorbAbility(attacker: Pokemon, defender: Pokemon, move: Move, field: Field): boolean {
+	if (defender.curHP() <= 0 ||
+		((attacker.hasAbility('Mold Breaker', 'Teravolt', 'Turboblaze', 'Neutralizing Gas') ||
+			move.named('Sunsteel Strike', 'Moongeist Beam', 'Photon Geyser', 'Searing Sunraze Smash',
+				'Menacing Moonraze Maelstrom', 'Light That Burns the Sky', 'G-Max Drum Solo', 'G-Max Fire Ball', 'G-Max Hydrosnipe')) &&
+			!defender.hasItem('Ability Shield')) ||
+		(field.hasWeather('Harsh Sunshine') && move.hasType('Water')) ||
+		(field.hasWeather('Heavy Rain') && move.hasType('Fire'))) return false;
+
+	let stat: keyof StatsTable | undefined;
+	if (move.hasType('Electric') && defender.hasAbility('Lightning Rod') ||
+		move.hasType('Water') && defender.hasAbility('Storm Drain')) stat = 'spa';
+	else if (move.hasType('Electric') && defender.hasAbility('Motor Drive')) stat = 'spe';
+	else if (move.hasType('Grass') && defender.hasAbility('Sap Sipper')) stat = 'atk';
+	else if ((move.hasType('Electric') && defender.hasAbility('Volt Absorb')) ||
+		(move.hasType('Water') && defender.hasAbility('Water Absorb', 'Dry Skin'))) {
+		defender.originalCurHP = Math.min(defender.maxHP(), defender.curHP() + Math.max(1, getPercentageOfMaxHP(defender, 25)));
+		return true;
+	} else if (move.hasType('Fire') && defender.hasAbility('Flash Fire')) {
+		defender.abilityOn = true;
+		return true;
+	} else return false;
+
+	const amount = defender.hasAbility('Contrary') ? -1 : defender.hasAbility('Simple') ? 2 : 1;
+	applyBoost(defender.boosts, stat, amount);
+	return true;
 }
 
 function getPerHitMoveRecoil(attacker: Pokemon, defender: Pokemon, moveResult: MoveResult): number {
@@ -484,7 +536,7 @@ function consumeItem(pokemon: Pokemon): void {
 	}
 }
 
-function applyBoostsFromMoveHit(attacker: Pokemon, defender: Pokemon, move: Move): void {
+function applyBoostsFromMoveHit(attacker: Pokemon, defender: Pokemon, move: Move, applyAttackerBoosts = true): void {
 	let attackerBoosts: StatsTable = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
 	let defenderBoosts: StatsTable = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
 
@@ -528,9 +580,6 @@ function applyBoostsFromMoveHit(attacker: Pokemon, defender: Pokemon, move: Move
 	}
 
 	switch(defender.ability) {
-		case 'Cotton Down':
-			modifyStat(attackerBoosts, 'spe', -1);
-			break;
 		case 'Rattled':
 			if (['Bug', 'Ghost', 'Dark'].includes(move.type)) {
 				modifyStat(defenderBoosts, 'spe', 1);
@@ -554,8 +603,11 @@ function applyBoostsFromMoveHit(attacker: Pokemon, defender: Pokemon, move: Move
 	checkWhiteHerb(attacker, attackerBoosts);
 	checkWhiteHerb(defender, defenderBoosts);
 
-	for (let [stat, boost] of Object.entries(attackerBoosts))
-		applyBoost(attacker.boosts, stat as keyof StatsTable, boost);
+	if (applyAttackerBoosts)
+		for (let [stat, boost] of Object.entries(attackerBoosts))
+			applyBoost(attacker.boosts, stat as keyof StatsTable, boost);
+	if (defender.hasAbility('Cotton Down'))
+		applyBoost(attacker.boosts, 'spe', -1);
 
 	for (let [stat, boost] of Object.entries(defenderBoosts))
 		applyBoost(defender.boosts, stat as keyof StatsTable, boost);
