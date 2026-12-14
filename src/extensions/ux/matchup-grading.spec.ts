@@ -83,6 +83,33 @@ describe('gradeMatchup', () => {
 		expect(result.playerWon).toBe(true);
 		expect(result.code).toBe(MatchupResultCode.SafeOneVOne);
 	});
+
+	describe('secondary effects (#206)', () => {
+		// Sets from the bug report in #206.
+		const salazzle = () => new Pokemon(8, 'Salazzle', {
+			level: 35, ability: 'Corrosion', nature: 'Bold',
+			ivs: { hp: 27, atk: 3, def: 29, spa: 14, spd: 12, spe: 16 },
+			moves: ['Flamethrower', 'Venoshock', 'Toxic', 'Encore'],
+		});
+		const galvantula = (moves = ['Thunderbolt', 'Signal Beam', 'Giga Drain', 'Hidden Power Ice']) => new Pokemon(8, 'Galvantula', {
+			level: 32, ability: 'Unnerve', nature: 'Timid', item: 'Lum Berry',
+			ivs: { spe: 30 },
+			moves,
+		});
+
+		test('does not count on a chance secondary effect', () => {
+			// Thunderbolt's 10% paralysis would make Salazzle slower.
+			const result = gradeMatchup(gen, salazzle(), galvantula(), new Field());
+			expect(result.playerWon).toBe(true);
+			expect(result.code).toBe(MatchupResultCode.SwitchAndFastKO);
+			expect(result.finalState.player.active[0].pokemon.status).toBe('');
+		});
+
+		test('applies a guaranteed secondary effect', () => {
+			const result = gradeMatchup(gen, salazzle(), galvantula(['Nuzzle']), new Field());
+			expect(result.finalState.player.active[0].pokemon.status).toBe('par');
+		});
+	});
 });
 
 describe('getBestResult', () => {

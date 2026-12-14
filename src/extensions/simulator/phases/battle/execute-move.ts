@@ -229,7 +229,7 @@ function branchProc(states: ProcState[], key: 'statusProc' | 'attackingAbilityPr
 	]);
 }
 
-function getSecondaryStatuses(moveName: string): Array<{ status: Pokemon['status']; probability: number }> {
+export function getSecondaryStatuses(moveName: string): Array<{ status: Pokemon['status']; probability: number }> {
 	const oneStatus = (status: Pokemon['status'], probability: number) => [{ status, probability }];
 	const effects: Record<string, Array<{ status: Pokemon['status']; probability: number }>> = {
 		'Body Slam': oneStatus('par', 0.3),
