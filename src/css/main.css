@@ -647,7 +647,7 @@ table.field {
     background: #ad59dd;
     color: var(--text);
 }
-.mon-dmg-switch-ohko {
+.mon-dmg-switch-ohko, .mon-dmg-switch-ohko-fast {
     background: linear-gradient(in hsl longer hue 45deg, red 0 100%);
     color: var(--text);
 }

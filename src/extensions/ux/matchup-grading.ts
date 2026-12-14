@@ -1,5 +1,7 @@
 import { Field, Pokemon } from '@smogon/calc';
 import { Generation } from '@smogon/calc/dist/data/interface';
+import { cpuRng, RNGStrategy } from '../configuration';
+import { getSecondaryStatuses } from '../simulator/phases/battle/execute-move';
 import { BattleFieldState } from '../simulator/moveScoring.contracts';
 import { BattleSimulator } from '../simulator/simulator';
 import { curHPPercentage } from '../simulator/utils';
@@ -44,7 +46,7 @@ export function gradeMatchup(gen: Generation, player: Pokemon, cpu: Pokemon, fie
 	const speed: SpeedTier = playerSpeed > cpuSpeed ? 'F' : playerSpeed < cpuSpeed ? 'S' : 'T';
 
 	const playerSwitchingIn = !options.cpuIsLead;
-	const simulator = new BattleSimulator(gen, player.clone(), withoutOrbStatus(cpu), field);
+	const simulator = new BattleSimulator(gen, player.clone(), withoutOrbStatus(cpu), field, gradingCpuRng);
 	const result = simulator.getResult({ playerSwitchingIn });
 	const playerWon = result.winner.equals(player);
 	// Switching in only gives the CPU a free hit, so only later turns are contested.
@@ -66,6 +68,19 @@ export function gradeMatchup(gen: Generation, player: Pokemon, cpu: Pokemon, fie
 
 	return { speed, code, playerWon, finalState: result.turnOutcomes.at(-1)!.endOfTurnState };
 }
+
+/**
+ * The CPU still gets its highest rolls, but chance effects (e.g. Thunderbolt's 10% paralysis) would
+ * otherwise rule out nearly every matchup, so only guaranteed ones (e.g. Nuzzle) are applied.
+ */
+const gradingCpuRng: RNGStrategy = {
+	...cpuRng,
+	doesAttackingStatusProc: (moveResult) => getSecondaryStatuses(moveResult.move.name)
+		.some(effect => effect.probability * (moveResult.attacker.hasAbility('Serene Grace') ? 2 : 1) >= 1),
+	doesAttackingAbilityProc: () => false,
+	doesAbilityProcAsDefender: () => false,
+	doesAttackingFlinchProc: () => false,
+};
 
 /**
  * The calc auto-applies a status orb's status, but the orb only activates at the end of the
