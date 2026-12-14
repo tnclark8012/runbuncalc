@@ -1,6 +1,6 @@
 import { Field, Pokemon, Result } from '@smogon/calc';
 import { Generation } from '@smogon/calc/dist/data/interface';
-import { cpuRng, playerRng } from '../configuration';
+import { cpuRng, playerRng, RNGStrategy } from '../configuration';
 import { MoveScore } from './moveScore';
 import { calculateAllMoves, canUseDamagingMoves, findHighestDamageMove, moveKillsAttacker, moveWillFail, savedFromKO, scoreCPUMoves, toMoveResults } from './moveScoring';
 import { ActivePokemon, BattleFieldState, CpuTrainer, MoveResult, PlayerMoveConsideration, PlayerTrainer, PokemonPosition, Trainer, TurnOutcome } from './moveScoring.contracts';
@@ -32,6 +32,7 @@ export class BattleSimulator {
 		playerTrainerOrPokemon: Pokemon | Trainer,
 		cpuTrainerOrPokemon: Pokemon | Trainer,
 		field: Field,
+		private readonly cpuRngStrategy: RNGStrategy = cpuRng,
 	) {
 		let cpuTrainer = !(cpuTrainerOrPokemon instanceof Trainer) ?
 			new CpuTrainer([new PokemonPosition(cpuTrainerOrPokemon.clone(), true)], [], new CpuSwitchStrategy()) :
@@ -103,7 +104,7 @@ export class BattleSimulator {
 		const moveCPU = () => {
 			if (cpuPokemon.pokemon.curHP() > 0) {
 				actions.push(cpuMove);
-				let moveResult = executeMove(cpuPokemon.pokemon, playerPokemon.pokemon, cpuMove.move, this.currentTurnState.cpuField, cpuRng);
+				let moveResult = executeMove(cpuPokemon.pokemon, playerPokemon.pokemon, cpuMove.move, this.currentTurnState.cpuField, this.cpuRngStrategy);
 				cpuPokemon.pokemon = moveResult.attacker;
 				playerPokemon.pokemon = moveResult.defender;
 			}

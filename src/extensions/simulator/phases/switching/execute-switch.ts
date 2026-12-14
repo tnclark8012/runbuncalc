@@ -10,7 +10,24 @@ export function executeSwitch(state: BattleFieldState, trainer: Trainer, action:
     const initialActive = actingTrainer.active[position]?.pokemon;
 
     if (initialActive) {
+        for (const stat of Object.keys(initialActive.boosts) as (keyof typeof initialActive.boosts)[])
+            initialActive.boosts[stat] = 0;
+
+        if (initialActive.status === 'tox')
+            initialActive.toxicCounter = 1;
+
+        if (initialActive.curHP() > 0) {
+            if (initialActive.hasAbility('Regenerator')) {
+                const maxHP = initialActive.maxHP(true);
+                initialActive.originalCurHP = Math.min(maxHP, initialActive.curHP(true) + Math.max(1, Math.floor(maxHP / 3)));
+            } else if (initialActive.hasAbility('Natural Cure')) {
+                initialActive.status = '';
+                initialActive.toxicCounter = 0;
+            }
+        }
+
         // Add active Pokemon to end of party
+        if (initialActive.hasAbility('Flash Fire')) initialActive.abilityOn = false;
         actingTrainer.party.push(initialActive);
     }
 

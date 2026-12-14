@@ -68,7 +68,7 @@ export const selectBattleFieldState = createSelector(
       const pokemon = new Pokemon(gen, species, {
         level: set.level,
         ability: set.ability,
-        abilityOn: true,
+        abilityOn: set.ability !== 'Flash Fire',
         item: set.item || "",
         nature: set.nature,
         ivs: convertIVsFromCustomSetToPokemon(set.ivs),
@@ -92,7 +92,7 @@ export const selectBattleFieldState = createSelector(
       const pokemon = new Pokemon(gen, playerSelection.species, {
         level: selectedSet.level,
         ability: selectedSet.ability,
-        abilityOn: true,
+        abilityOn: selectedSet.ability !== 'Flash Fire',
         item: selectedSet.item || "",
         nature: selectedSet.nature,
         ivs: convertIVsFromCustomSetToPokemon(selectedSet.ivs),

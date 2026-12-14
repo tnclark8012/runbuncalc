@@ -6,7 +6,7 @@ import { applyTransforms, runTurn } from '../../turn-state';
 import { executeSwitch } from '../switching/execute-switch';
 import { applyEndOfTurnYawnEffects } from '../turn-end/end-of-turn-effects';
 import * as cpuMoveSelection from './cpu-move-selection';
-import { determineMoveOrderAndExecute } from './determine-move-order-and-execute';
+import { determineMoveOrderAndExecute, executeMoveOnState } from './determine-move-order-and-execute';
 import { PossibleMoveAction } from './move-selection.contracts';
 import * as playerMoveSelection from './player-move-selection';
 
@@ -62,6 +62,31 @@ describe('Yawn', () => {
     state.cpu.active[0].pokemon.moves = [new Move(8, 'Yawn').name];
     const [outcome] = runTurn(state);
     expect(outcome.state.player.active[0].volatileStatus?.drowsyTurnsRemaining).toBe(1);
+  });
+
+  it('applies Yawn only to the selected opponent in doubles', () => {
+    const state = createState();
+    state.field.gameType = 'Doubles';
+    state.cpu.active.push(new PokemonPosition(new Pokemon(8, 'Pikachu', { ability: 'Lightning Rod' })));
+    const attacker = state.player.active[0].pokemon;
+    const [outcome] = executeMoveOnState(state, state.player, {
+      ...move(attacker), move: { move: new Move(8, 'Yawn'), target: { type: 'opponent', slot: 1 } }
+    });
+    expect(outcome.outcome.cpu.active[0].volatileStatus?.drowsyTurnsRemaining).toBeUndefined();
+    expect(outcome.outcome.cpu.active[1].volatileStatus?.drowsyTurnsRemaining).toBe(2);
+    expect(state.cpu.active[1].volatileStatus).toBeUndefined();
+  });
+
+  it('checks the selected target rather than another opponent for Yawn failure', () => {
+    const state = createState();
+    state.field.gameType = 'Doubles';
+    state.cpu.active[0].pokemon.status = 'par';
+    state.cpu.active.push(new PokemonPosition(new Pokemon(8, 'Pikachu')));
+    const attacker = state.player.active[0].pokemon;
+    const [outcome] = executeMoveOnState(state, state.player, {
+      ...move(attacker), move: { move: new Move(8, 'Yawn'), target: { type: 'opponent', slot: 1 } }
+    });
+    expect(outcome.outcome.cpu.active[1].volatileStatus?.drowsyTurnsRemaining).toBe(2);
   });
 
   it.each(['par', 'slp', 'psn', 'tox', 'brn', 'frz'] as const)('fails against a target with %s', status => {
