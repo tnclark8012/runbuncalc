@@ -59,6 +59,13 @@ directory. Open the native project in Android Studio with
 `npm --prefix app run dev` first builds the calculator, then watches app assets;
 it does not watch calculator source, serve a website, or update the installed APK.
 
+Gradle resolves Robolectric's instrumented API 37 runtime and copies it to
+`android/app/build/robolectric-sdk` before unit tests. Tests use that local directory
+in offline mode instead of downloading from Maven Central during test startup.
+The existing CI Gradle cache includes the runtime dependency. When upgrading
+Robolectric or changing the tests' `@Config(sdk = 37)`, update the `robolectricSdk`
+dependency in `android/app/build.gradle` to match.
+
 For web type checking and bundling only, use `npm --prefix app run build`.
 The calculator still works in a browser; native Sync and its settings link appear
 only on Android. Browser users can use the existing standalone snapshot decoder
