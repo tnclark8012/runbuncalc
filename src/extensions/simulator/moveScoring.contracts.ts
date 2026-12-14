@@ -15,6 +15,8 @@ export interface VolatileStatus {
 	berryConsumed?: boolean;
 	/** Flinched */
 	flinched?: boolean;
+	/** End-of-turn checks remaining before Yawn induces sleep */
+	drowsyTurnsRemaining?: number;
 	/** Remaining turns of sleep before waking */
 	sleepTurns?: number;
 }

@@ -40,6 +40,12 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 
 	attacker = attacker.clone();
 	defender = defender.clone();
+	if (move.name === 'Yawn') {
+		if (attacker.hasAbility('Libero', 'Protean')) {
+			attacker.types = [move.type];
+		}
+		return { attacker, defender, didDamage: false, probability: 1, flinched: false };
+	}
 	
 	let moveResult = calculateMoveResult(attacker, defender, move, field, attackerRng);
 	if (field.defenderSide.isProtected && !move.breaksProtect && !move.isZ && !attacker.isDynamaxed &&
@@ -347,7 +353,7 @@ function getPerHitMoveRecoil(attacker: Pokemon, defender: Pokemon, moveResult: M
  * @param move The move that caused the damage
  * @returns 
  */
-function consumeBerryAfterHit(defender: Pokemon, currentHP: number, move?: Move): number {
+export function consumeBerryAfterHit(defender: Pokemon, currentHP: number, move?: Move): number {
 	if (!defender.item || !defender.item.endsWith(' Berry') || currentHP <= 0) return currentHP;
 
 	let recovery = 0;

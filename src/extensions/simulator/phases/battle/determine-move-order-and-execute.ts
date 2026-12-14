@@ -3,7 +3,7 @@ import { Side } from "@smogon/calc";
 import { cpuRng, Heuristics, playerRng } from "../../../configuration";
 import { isTwoTurnMove, makesInvulnerable } from "../../move-properties";
 import { PokemonReplacer } from "../../battle-field-state-visitor";
-import { calculateMoveResult } from "../../moveScoring";
+import { calculateMoveResult, canBePutToSleep } from "../../moveScoring";
 import { BattleFieldState, PokemonPosition, Trainer } from "../../moveScoring.contracts";
 import { TrainerActionPokemonReplacer } from "../../possible-trainer-action-visitor";
 import { PossibleBattleFieldState } from "../../turn-state";
@@ -383,6 +383,16 @@ export function executeMoveOnState(state: BattleFieldState, trainer: Trainer, ac
 
             const attacker = attackerPosition.pokemon;
             const defender = defenderPosition.pokemon;
+            if (moveName === 'Yawn' && (defenderPosition.volatileStatus?.drowsyTurnsRemaining ||
+                !canBePutToSleep(defender, outcome.field))) {
+                return [{
+                    ...branch,
+                    log: [...branch.log, {
+                        action: { trainer, pokemon: attackerPosition, action: { ...action, probability: -1 }, slot: { slot: target.slot } },
+                        description: `${trainer.name}'s ${attackerPosition} used Yawn, but it failed!`
+                    }]
+                }];
+            }
             const defenderHadBerry = hasBerry(defender);
             const attackerHadBerry = hasBerry(attacker);
             const targetField = targetTrainer.equals(attackerTrainer)
@@ -409,6 +419,9 @@ export function executeMoveOnState(state: BattleFieldState, trainer: Trainer, ac
                 const updatedDefenderPosition = resultState.getTrainer(targetTrainer).getActivePokemon(
                 selfTarget ? executionResult.attacker : executionResult.defender
                 )!;
+                if (moveName === 'Yawn') {
+                    updatedDefenderPosition.volatileStatus = { ...updatedDefenderPosition.volatileStatus, drowsyTurnsRemaining: 2 };
+                }
                 if (executionResult.sleepTurns !== undefined) {
                 updatedDefenderPosition.volatileStatus = { ...updatedDefenderPosition.volatileStatus, sleepTurns: executionResult.sleepTurns };
                 }

@@ -4,7 +4,7 @@ import { determineMoveOrderAndExecute } from "./phases/battle/determine-move-ord
 import { ActionLogEntry } from "./phases/battle/move-selection.contracts";
 import { applyCpuSwitchIns, applyPlayerSwitchIns } from "./phases/switching";
 import { applyEndOfTurnAbilities } from "./phases/turn-end/end-of-turn-abilities";
-import { applyEndOfTurnEffects } from "./phases/turn-end/end-of-turn-effects";
+import { applyEndOfTurnEffects, applyEndOfTurnYawnEffects } from "./phases/turn-end/end-of-turn-effects";
 import { applyFieldHazards } from "./phases/turn-start/field-hazards";
 import { applyStartOfTurnAbilities } from "./phases/turn-start/start-of-turn-abilities";
 import { activateStartOfTurnItems } from "./phases/turn-start/start-of-turn-item-activation";
@@ -20,7 +20,9 @@ export function applyTransforms(state: BattleFieldState, transforms: BattleField
             let result = phase(possibleState.state);
             if (!Array.isArray(result))
                 result = [result];
-            return result.map<PossibleBattleFieldState>(r => isPossibleState(r) ? r : { type: 'possible', probability: 1, state: r, history: [...possibleState.history] })
+            return result.map<PossibleBattleFieldState>(r => isPossibleState(r) ?
+                { ...r, history: [...possibleState.history, ...r.history] } :
+                { type: 'possible', probability: 1, state: r, history: [...possibleState.history] })
             .map(r => ({ ...r, probability: r.probability * possibleState.probability, history: [...r.history] }));
         });
     }
@@ -55,6 +57,7 @@ export function runTurn(state: BattleFieldState): PossibleBattleFieldState[] {
         determineMoveOrderAndExecute,
         applyEndOfTurnEffects,
         applyEndOfTurnAbilities,
+        applyEndOfTurnYawnEffects,
         endTurn
     ];
 
