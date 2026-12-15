@@ -173,9 +173,15 @@ export function getCpuMoveConsiderations(cpuResults: MoveResult[], playerMove: M
             aiOutdamagesPlayer: allhitDamageCappedAtDefenderHP > playerMove.highestRollPerHitDamage.reduce((a, b) => a + b, 0),
             aiMonFirstTurnOut: !!aiMonPosition.firstTurnOut,
             lastTurnCPUMove: undefined, // TODO: Track last move as volatile status?
-            field: state.field
+            field: state.field,
+            aiCanKOPlayer: false,
         };
     });
+
+    const aiCanKOPlayer = movesToConsider.some(m => m.kos && m.isDamagingMove);
+    for (const consideration of movesToConsider) {
+        consideration.aiCanKOPlayer = aiCanKOPlayer;
+    }
 
     return movesToConsider;
 }
@@ -602,7 +608,61 @@ export function specificMoves(moveScore: MoveScore, consideration: CPUMoveConsid
             if (hasBerry(consideration.aiMon))
                 moveScore.setScore(-20);
             break;
+        case 'Yawn':
+        case 'Dark Void':
+        case 'Hypnosis':
+        case 'Sing':
+        case 'Grass Whistle':
+        case 'Lovely Kiss':
+        case 'Sleep Powder':
+        case 'Spore':
+            sleepMoves(moveScore, consideration);
+            break;
     }
+}
+
+/**
+ * Yawn, Dark Void, and all other non-damaging sleep moves (i.e. Grasswhistle, Sing):
+ *   Starts at +6
+ *   25% of the time, AI considers the following conditions (assuming it sees no kill):
+ *     If player mon can be put to sleep: Additional +1
+ *       If above is true, and AI has Dream Eater or Nightmare, and player does not have Snore or Sleep Talk: Additional +1
+ *       If AI or AI's partner has Hex: Additional +1
+ *   The other 75% of the time: No additional bonuses, so just +6
+ */
+export function sleepMoves(moveScore: MoveScore, consideration: CPUMoveConsideration): void {
+    if (!canBePutToSleep(consideration.playerMon, consideration.field))
+        return moveScore.never();
+
+    moveScore.addScore(6);
+    if (consideration.aiCanKOPlayer)
+        return;
+
+    let bonus = 1;
+    if (consideration.aiMon.moves.some(m => ['Dream Eater', 'Nightmare'].includes(m)) &&
+        !consideration.playerMon.moves.some(m => ['Snore', 'Sleep Talk'].includes(m))) {
+        bonus += 1;
+    }
+    if (consideration.aiMon.moves.includes('Hex' as MoveName) || consideration.aiPartner?.moves.includes('Hex' as MoveName)) {
+        bonus += 1;
+    }
+    moveScore.addScore(bonus, 0.25);
+}
+
+export function canBePutToSleep(pokemon: Pokemon, field: Field): boolean {
+    if (pokemon.status)
+        return false;
+
+    if (pokemon.hasAbility('Insomnia', 'Vital Spirit', 'Sweet Veil', 'Comatose', 'Purifying Salt'))
+        return false;
+
+    if (pokemon.hasAbility('Leaf Guard') && field.hasWeather('Sun', 'Harsh Sunshine'))
+        return false;
+
+    if (field.hasTerrain('Electric', 'Misty') && isGrounded(pokemon, field))
+        return false;
+
+    return true;
 }
 
 export function generalSetup(moveScore: MoveScore, consideration: CPUMoveConsideration): void {

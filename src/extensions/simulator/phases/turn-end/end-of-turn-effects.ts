@@ -1,6 +1,50 @@
 import { ActivePokemon, BattleFieldState, PokemonPosition } from "../../moveScoring.contracts";
 import { applyBoost, damagePokemonWithPercentageOfMaxHp } from "../../utils";
 import { visitActivePokemonInSpeedOrder } from "../../battle-field-state-visitor";
+import { canBePutToSleep } from "../../moveScoring";
+import { PossibleBattleFieldState } from "../../turn-state";
+import { consumeBerryAfterHit } from "../battle/execute-move";
+
+export function applyEndOfTurnYawnEffects(state: BattleFieldState): PossibleBattleFieldState[] {
+  let outcomes: PossibleBattleFieldState[] = [
+    { type: 'possible', probability: 1, state: state.clone(), history: [] }
+  ];
+
+  for (const trainer of [state.player, state.cpu]) {
+    for (let slot = 0; slot < trainer.active.length; slot++) {
+      outcomes = outcomes.flatMap(outcome => {
+        const position = outcome.state.getTrainer(trainer).active[slot];
+        const turns = position.volatileStatus?.drowsyTurnsRemaining;
+        if (!turns) return [outcome];
+        if (turns > 1) {
+          position.volatileStatus!.drowsyTurnsRemaining = turns - 1;
+          return [outcome];
+        }
+
+        delete position.volatileStatus!.drowsyTurnsRemaining;
+        if (position.pokemon.curHP() <= 0 || !canBePutToSleep(position.pokemon, outcome.state.field)) {
+          return [outcome];
+        }
+        position.pokemon.status = 'slp';
+        if (position.pokemon.hasItem('Lum Berry', 'Chesto Berry')) {
+          const hp = consumeBerryAfterHit(position.pokemon, position.pokemon.curHP());
+          position.pokemon = position.pokemon.clone({ curHP: hp });
+        }
+        if (!position.pokemon.status) {
+          position.volatileStatus!.berryConsumed = true;
+          return [outcome];
+        }
+
+        return [2, 3, 4].map(sleepTurns => {
+          const nextState = outcome.state.clone();
+          nextState.getTrainer(trainer).active[slot].volatileStatus!.sleepTurns = sleepTurns;
+          return { ...outcome, state: nextState, probability: outcome.probability / 3 };
+        });
+      });
+    }
+  }
+  return outcomes;
+}
 
 export function applyEndOfTurnEffects(state: BattleFieldState): BattleFieldState {
   state = state.clone();

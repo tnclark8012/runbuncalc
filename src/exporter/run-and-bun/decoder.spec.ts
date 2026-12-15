@@ -56,7 +56,7 @@ function fixture() {
   bytes.set(gbaText('Fainted'), offset(STORAGE + 0x8344 + 2 * 9));
   u8(STORAGE + 0x83C2 + 2, 7);
 
-  const writePokemon = (address: number, personality = 0, party = true, pp = 12) => {
+  const writePokemon = (address: number, personality = 0, party = true, pp = 12, ppBonuses = 0, moves = [1]) => {
     const size = party ? 100 : 80;
     bytes.fill(0, offset(address), offset(address) + size);
     u32(address, personality);
@@ -70,10 +70,13 @@ function fixture() {
     data.setUint16(0, 1, true);
     data.setUint16(2, 1, true);
     data.setUint32(4, 117360, true);
+    data.setUint8(8, ppBonuses);
     data.setUint8(9, 70);
     data.setUint8(10, 26);
-    data.setUint16(12, 1, true);
-    data.setUint8(20, pp);
+    moves.forEach((move, slot) => {
+      data.setUint16(12 + slot * 2, move, true);
+      data.setUint8(20 + slot, move ? pp : 0);
+    });
     logical.set([4, 8, 12, 16, 20, 24], 24);
     data.setUint32(40, ((1 << 1) | (2 << 6) | (3 << 11) | (4 << 16) | (5 << 21) | (6 << 26)) >>> 0, true);
     const shuffled = new Uint8Array(48);
@@ -161,6 +164,11 @@ describe('Run & Bun John GBA decoder', () => {
     expect(battle.opponentParty[0].moves[0]).toMatchObject({ pp: 56, maxPp: null });
   });
     describe('snapshot party write-back', () => {
+      const nicknameOverrideEnabled = POKECENTER_NICKNAME_OVERRIDE.enabled;
+      afterEach(() => {
+        POKECENTER_NICKNAME_OVERRIDE.enabled = nicknameOverrideEnabled;
+      });
+
       function request(bytes: Uint8Array): PartyWriteRequest {
         const snapshot = decodeRunAndBunMemory(bytes);
         return {
@@ -170,6 +178,7 @@ describe('Run & Bun John GBA decoder', () => {
       }
 
       it.each([1, 3, 6])('temporarily renames a party of %i in requested slot order without renaming boxed Pokemon', count => {
+        POKECENTER_NICKNAME_OVERRIDE.enabled = true;
         const f = fixture();
         for (let slot = 0; slot < 6; slot++) {
           f.writePokemon(PARTY + slot * 100, slot);
@@ -188,7 +197,13 @@ describe('Run & Bun John GBA decoder', () => {
         expect(after.player.party.map(mon => mon.identity)).toEqual(order.map(mon => mon.identity));
         after.player.party.forEach((mon, slot) => {
           expect(mon.rawRecord.slice(8 + names[slot].length, 18).every(byte => byte === 0xFF)).toBe(true);
-          expect(mon.rawRecord.slice(18, 80)).toEqual(order[slot].rawRecord.slice(18, 80));
+          const ppOffset = 40 + PHYSICAL_ORDERS[mon.identity.personality % 24].indexOf(1) * 12;
+          mon.rawRecord.forEach((byte, index) => {
+            if (index >= 18 && index < 80 && index !== 28 && index !== 29
+              && (index < ppOffset || index >= ppOffset + 4)) {
+              expect(byte).toBe(order[slot].rawRecord[index]);
+            }
+          });
         });
         for (const boxed of after.player.boxes.flatMap(box => box.pokemon)) {
           const original = originals.find(mon => mon.identity.personality === boxed.identity.personality)!;
@@ -198,6 +213,7 @@ describe('Run & Bun John GBA decoder', () => {
       });
 
       it('reassigns the temporary nicknames by slot after reordering an already renamed party', () => {
+        POKECENTER_NICKNAME_OVERRIDE.enabled = true;
         const f = fixture();
         const before = decodeRunAndBunMemory(f.bytes);
         const members = [before.player.party[0], before.player.boxes[2].pokemon[0]];
@@ -210,20 +226,14 @@ describe('Run & Bun John GBA decoder', () => {
         expect(after.player.party.map(mon => mon.identity)).toEqual(members.map(mon => mon.identity).reverse());
       });
 
-      it('preserves original nickname bytes when the temporary feature switch is disabled', () => {
-        const enabled = POKECENTER_NICKNAME_OVERRIDE.enabled;
-        POKECENTER_NICKNAME_OVERRIDE.enabled = false;
-        try {
-          const f = fixture();
-          const before = decodeRunAndBunMemory(f.bytes);
-          const members = [before.player.boxes[2].pokemon[0], before.player.party[0]];
-          const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {
-            party: members.map(mon => ({identity: mon.identity, item: mon.heldItem!.name})), selected: null,
-          }));
-          expect(after.player.party.map(mon => mon.rawRecord.slice(8, 18))).toEqual(members.map(mon => mon.rawRecord.slice(8, 18)));
-        } finally {
-          POKECENTER_NICKNAME_OVERRIDE.enabled = enabled;
-        }
+      it('preserves original nickname bytes by default', () => {
+        const f = fixture();
+        const before = decodeRunAndBunMemory(f.bytes);
+        const members = [before.player.boxes[2].pokemon[0], before.player.party[0]];
+        const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {
+          party: members.map(mon => ({identity: mon.identity, item: mon.heldItem!.name})), selected: null,
+        }));
+        expect(after.player.party.map(mon => mon.rawRecord.slice(8, 18))).toEqual(members.map(mon => mon.rawRecord.slice(8, 18)));
       });
 
       it('uses the main activity bit, not stale battlers, battle flags, or other main flags', () => {
@@ -237,7 +247,7 @@ describe('Run & Bun John GBA decoder', () => {
         expect(() => writePartyToMemory(f.bytes, request(f.bytes))).toThrow('during battle');
       });
 
-      it('swaps party/box records without losing Pokemon or touching unrelated memory, stats, moves, or PP', () => {
+      it('swaps party/box records and restores PP without losing Pokemon or touching unrelated memory, stats, or moves', () => {
         const f = fixture();
         const before = new Uint8Array(f.bytes);
         const snapshot = decodeRunAndBunMemory(before);
@@ -250,7 +260,8 @@ describe('Run & Bun John GBA decoder', () => {
         const after = decodeRunAndBunMemory(written);
         expect(after.player.party[0]).toMatchObject({
           identity: boxed.identity, condition: {hp: 42, majorStatusRaw: 16, stats: boxed.condition.stats}, level: boxed.level,
-          moves: boxed.moves, ivs: boxed.ivs, evs: boxed.evs, experience: boxed.experience,
+          moves: boxed.moves.map(move => ({...move, pp: move.maxPp})),
+          ivs: boxed.ivs, evs: boxed.evs, experience: boxed.experience,
         });
         const deposited = after.player.boxes.flatMap(box => box.pokemon).find(mon =>
           mon.identity.personality === snapshot.player.party[0].identity.personality)!;
@@ -263,7 +274,7 @@ describe('Run & Bun John GBA decoder', () => {
         expect(after.player.itemTotals).toEqual(snapshot.player.itemTotals);
       });
 
-      it('keeps requested order, preserves selected HP/status and heals only the other party members without restoring PP', () => {
+      it('keeps requested order and selected HP/status while restoring PP for all party members', () => {
         const f = fixture();
         f.writePokemon(PARTY + 100, 8, true, 1);
         f.u8(0x02023A95, 2);
@@ -276,8 +287,22 @@ describe('Run & Bun John GBA decoder', () => {
         }));
         expect(after.player.party.map(mon => mon.identity)).toEqual([second.identity, first.identity]);
         expect(after.player.party.map(mon => [mon.condition.hp, mon.condition.majorStatusRaw, mon.moves[0].pp]))
-          .toEqual([[120, 0, 1], [12, 128, 12]]);
+          .toEqual([[120, 0, 35], [12, 128, 35]]);
+        expect(after.player.party.map(mon => mon.moves.slice(1).map(move => move.pp))).toEqual([[0, 0, 0], [0, 0, 0]]);
         expect(after.player.boxes).toEqual(before.player.boxes);
+      });
+
+      it('restores all four move slots with their stored PP Ups across every record permutation', () => {
+        for (let personality = 0; personality < 24; personality++) {
+          const f = fixture();
+          f.writePokemon(PARTY, personality, true, 0, 0xE4, [1, 2, 3, 4]);
+          f.writePokemon(BOX, 99, false);
+          const before = decodeRunAndBunMemory(f.bytes);
+          const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, request(f.bytes)));
+          expect(after.player.party[0].moves).toEqual(before.player.party[0].moves.map(move => ({...move, pp: move.maxPp})));
+          expect(after.player.party[0].moves.map(move => move.ppUps)).toEqual([0, 1, 2, 3]);
+          expect(after.player.boxes).toEqual(before.player.boxes);
+        }
       });
 
       it('never revives a fainted party member, even when it is selected with HP', () => {

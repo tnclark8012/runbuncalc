@@ -225,6 +225,9 @@ $(".ability").bind("keyup change", function () {
 	$(this).closest(".poke-info").find(".move-hits").val($(this).val() === 'Skill Link' ? 5 : 3);
 
 	var ability = $(this).closest(".poke-info").find(".ability").val();
+	$(this).siblings(".ability-analysis")
+		.attr("href", ability ? "https://tnclark8012.github.io/RBDex/?route=abilities/" + calc.toID(ability) : null)
+		.prop("hidden", !ability);
 
 	var TOGGLE_ABILITIES = ['Flash Fire', 'Intimidate', 'Minus', 'Plus', 'Slow Start', 'Unburden', 'Stakeout'];
 
@@ -442,8 +445,7 @@ $(".item").change(function () {
 });
 
 function dexAnalysis(pokemonName) {
-	var generation = ["rb", "gs", "rs", "dp", "bw", "xy", "sm", "ss", "sv"][gen - 1];
-	return "https://tnclark8012.github.io/RBDex";
+	return "https://tnclark8012.github.io/RBDex/?route=pokemon/" + calc.toID(pokemonName);
 }
 
 function sortmons(a, b) {
@@ -1495,11 +1497,20 @@ function addBoxed(poke, box) {
 		//nothing to do it already exist
 		return
 	}
-	var newPoke = document.createElement("img");
+	var newPoke = document.createElement("div");
 	newPoke.id = `${poke.name}${poke.nameProp}`
 	newPoke.className = "trainer-pok left-side";
-	newPoke.src = getSrcImgPokemon(poke);
-	newPoke.alt = poke.name;
+	var sprite = document.createElement("img");
+	sprite.src = getSrcImgPokemon(poke);
+	sprite.alt = poke.name;
+	sprite.draggable = false;
+	newPoke.appendChild(sprite);
+	var burnBadge = document.createElement("span");
+	burnBadge.className = "matchup-burn-badge";
+	burnBadge.textContent = '\u{1F525}';
+	burnBadge.setAttribute("role", "img");
+	burnBadge.setAttribute("aria-label", "Matchup calculated with burn");
+	newPoke.appendChild(burnBadge);
 	newPoke.dataset.id = `${poke.name} (${poke.nameProp})`
 	newPoke.draggable = true;
 	newPoke.addEventListener("dragstart", dragstart_handler);
