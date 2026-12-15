@@ -36,8 +36,27 @@ android {
 }
 
 repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'robolectricRuntimeMirror'
+                url = uri('https://maven-central.storage-download.googleapis.com/maven2')
+            }
+        }
+        filter {
+            includeModule('org.robolectric', 'android-all-instrumented')
+        }
+    }
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+configurations {
+    robolectricSdk {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
     }
 }
 
@@ -49,9 +68,25 @@ dependencies {
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.robolectric:robolectric:4.18"
+    // Must match Robolectric's instrumented runtime for @Config(sdk = 37).
+    robolectricSdk "org.robolectric:android-all-instrumented:17-robolectric-16653203-i7"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
+}
+
+def robolectricSdkDir = layout.buildDirectory.dir('robolectric-sdk')
+def prepareRobolectricSdk = tasks.register('prepareRobolectricSdk', Sync) {
+    from(configurations.robolectricSdk)
+    into(robolectricSdkDir)
+}
+
+tasks.withType(Test).configureEach {
+    dependsOn(prepareRobolectricSdk)
+    inputs.dir(robolectricSdkDir).withPropertyName('robolectricSdk')
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty 'robolectric.offline', 'true'
+    systemProperty 'robolectric.dependency.dir', robolectricSdkDir.get().asFile.absolutePath
 }
 
 apply from: 'capacitor.build.gradle'
