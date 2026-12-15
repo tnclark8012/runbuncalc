@@ -62,7 +62,10 @@ it does not watch calculator source, serve a website, or update the installed AP
 Gradle resolves Robolectric's instrumented API 37 runtime and copies it to
 `android/app/build/robolectric-sdk` before unit tests. Tests use that local directory
 in offline mode instead of downloading from Maven Central during test startup.
-The existing CI Gradle cache includes the runtime dependency. When upgrading
+The runtime is resolved exclusively from Google's Maven Central mirror to avoid
+Maven Central's rate-limited endpoint. CI saves the Gradle cache on branches and
+pull requests as well as the default branch; GitHub scopes those caches to their
+branch or PR merge ref. When upgrading
 Robolectric or changing the tests' `@Config(sdk = 37)`, update the `robolectricSdk`
 dependency in `android/app/build.gradle` to match.
 

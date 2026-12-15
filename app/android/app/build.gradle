@@ -36,6 +36,17 @@ android {
 }
 
 repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'robolectricRuntimeMirror'
+                url = uri('https://maven-central.storage-download.googleapis.com/maven2')
+            }
+        }
+        filter {
+            includeModule('org.robolectric', 'android-all-instrumented')
+        }
+    }
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
