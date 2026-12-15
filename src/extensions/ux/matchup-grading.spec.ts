@@ -84,6 +84,43 @@ describe('gradeMatchup', () => {
 		expect(result.code).toBe(MatchupResultCode.SafeOneVOne);
 	});
 
+	test('grades Guts users as burned', () => {
+		const machop = (ability: string) => new Pokemon(8, 'Machop', {
+			level: 17, ability, nature: 'Adamant', moves: ['Karate Chop'],
+		});
+		const player = machop('Guts');
+		const guts = gradeMatchup(gen, player, mienfoo(), new Field(), { cpuIsLead: true });
+		const noGuts = gradeMatchup(gen, machop('No Guard'), mienfoo(), new Field(), { cpuIsLead: true });
+		expect(guts.finalState.player.active[0].pokemon.status).toBe('brn');
+		expect(noGuts.finalState.player.active[0].pokemon.status).toBe('');
+		expect(guts.playerStartedBurned).toBe(true);
+		expect(noGuts.playerStartedBurned).toBe(false);
+		expect(player.status).toBe('');
+	});
+
+	test.each(['brn', 'par', 'psn', 'tox'] as const)('preserves an existing %s status on a Guts user', status => {
+		const player = new Pokemon(8, 'Machop', {
+			level: 17, ability: 'Guts', status, moves: ['Karate Chop'],
+		});
+		const result = gradeMatchup(gen, player, mienfoo(), new Field(), { cpuIsLead: true });
+		expect(result.playerStartedBurned).toBe(status === 'brn');
+		expect(result.finalState.player.active[0].pokemon.status).toBe(status);
+		expect(player.status).toBe(status);
+	});
+
+	test('marks an already burned player without Guts', () => {
+		const player = prinplup();
+		player.status = 'brn';
+		expect(gradeMatchup(gen, player, mienfoo(), new Field()).playerStartedBurned).toBe(true);
+	});
+
+	test('does not mark a burn inflicted during the simulation as a starting burn', () => {
+		const cpu = new Pokemon(8, 'Vulpix', { level: 17, moves: ['Will-O-Wisp'] });
+		const result = gradeMatchup(gen, prinplup(), cpu, new Field());
+		expect(result.finalState.player.active[0].pokemon.status).toBe('brn');
+		expect(result.playerStartedBurned).toBe(false);
+	});
+
 	describe('secondary effects (#206)', () => {
 		// Sets from the bug report in #206.
 		const salazzle = () => new Pokemon(8, 'Salazzle', {

@@ -1497,11 +1497,20 @@ function addBoxed(poke, box) {
 		//nothing to do it already exist
 		return
 	}
-	var newPoke = document.createElement("img");
+	var newPoke = document.createElement("div");
 	newPoke.id = `${poke.name}${poke.nameProp}`
 	newPoke.className = "trainer-pok left-side";
-	newPoke.src = getSrcImgPokemon(poke);
-	newPoke.alt = poke.name;
+	var sprite = document.createElement("img");
+	sprite.src = getSrcImgPokemon(poke);
+	sprite.alt = poke.name;
+	sprite.draggable = false;
+	newPoke.appendChild(sprite);
+	var burnBadge = document.createElement("span");
+	burnBadge.className = "matchup-burn-badge";
+	burnBadge.textContent = '\u{1F525}';
+	burnBadge.setAttribute("role", "img");
+	burnBadge.setAttribute("aria-label", "Matchup calculated with burn");
+	newPoke.appendChild(burnBadge);
 	newPoke.dataset.id = `${poke.name} (${poke.nameProp})`
 	newPoke.draggable = true;
 	newPoke.addEventListener("dragstart", dragstart_handler);

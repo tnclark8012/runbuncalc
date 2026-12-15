@@ -32,6 +32,7 @@ export interface CalculationColor {
 	speed: SpeedTier;
 	code: MatchupResultCode;
 	playerWon: boolean;
+	playerStartedBurned: boolean;
 	finalState: BattleFieldState;
 }
 
@@ -46,7 +47,9 @@ export function gradeMatchup(gen: Generation, player: Pokemon, cpu: Pokemon, fie
 	const speed: SpeedTier = playerSpeed > cpuSpeed ? 'F' : playerSpeed < cpuSpeed ? 'S' : 'T';
 
 	const playerSwitchingIn = !options.cpuIsLead;
-	const simulator = new BattleSimulator(gen, player.clone(), withoutOrbStatus(cpu), field, gradingCpuRng);
+	const simulatedPlayer = withGutsActivated(player);
+	const playerStartedBurned = simulatedPlayer.hasStatus('brn');
+	const simulator = new BattleSimulator(gen, simulatedPlayer, withoutOrbStatus(cpu), field, gradingCpuRng);
 	const result = simulator.getResult({ playerSwitchingIn });
 	const playerWon = result.winner.equals(player);
 	// Switching in only gives the CPU a free hit, so only later turns are contested.
@@ -66,7 +69,15 @@ export function gradeMatchup(gen: Generation, player: Pokemon, cpu: Pokemon, fie
 		code = playerWon ? MatchupResultCode.SafeOneVOne : MatchupResultCode.Neutral;
 	}
 
-	return { speed, code, playerWon, finalState: result.turnOutcomes.at(-1)!.endOfTurnState };
+	return { speed, code, playerWon, playerStartedBurned, finalState: result.turnOutcomes.at(-1)!.endOfTurnState };
+}
+
+/** Guts users are assumed to be burned (e.g. via Flame Orb) so their boosted Attack is reflected. */
+function withGutsActivated(player: Pokemon): Pokemon {
+	const clone = player.clone();
+	if (clone.hasAbility('Guts') && !clone.status)
+		clone.status = 'brn';
+	return clone;
 }
 
 /**
