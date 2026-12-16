@@ -1,4 +1,5 @@
 import { Field, MEGA_STONES, Move, Pokemon, StatsTable } from '@smogon/calc';
+import { Terrain } from '@smogon/calc/dist/data/interface';
 import { getRecoil, getRecovery } from '@smogon/calc/dist/desc';
 import { gen, RNGStrategy } from '../../../configuration';
 import { isContactMove } from '../../move-properties';
@@ -300,6 +301,19 @@ function getFlinchChance(moveName: string): number {
 	if (['Bite', 'Rock Slide', 'Air Slash', 'Astonish', 'Fire Fang', 'Headbutt', 'Ice Fang', 'Iron Head', 'Stomp', 'Sky Attack', 'Icicle Crash', 'Zing Zap'].includes(moveName)) return 0.3;
 	if (moveName === 'Fake Out') return 1;
 	return 0;
+}
+
+const TERRAIN_MOVES: Record<string, Terrain> = {
+	'Electric Terrain': 'Electric',
+	'Grassy Terrain': 'Grassy',
+	'Misty Terrain': 'Misty',
+	'Psychic Terrain': 'Psychic',
+};
+
+export function applyTerrainFromMove(field: Field, move: Move): void {
+	const terrain = TERRAIN_MOVES[move.name];
+	if (terrain)
+		field.terrain = terrain;
 }
 
 export function finishSpreadMove(attacker: Pokemon, move: Move, spread: SpreadMoveState): Pokemon {

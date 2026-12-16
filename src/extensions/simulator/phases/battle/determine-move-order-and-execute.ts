@@ -10,7 +10,7 @@ import { PossibleBattleFieldState } from "../../turn-state";
 import { getFinalSpeed, hasBerry } from "../../utils";
 import { executeSwitch } from "../switching/execute-switch";
 import { getCpuPossibleActions } from "./cpu-move-selection";
-import { executeMoveOutcomes, finishSpreadMove, SpreadMoveState } from "./execute-move";
+import { applyTerrainFromMove, executeMoveOutcomes, finishSpreadMove, SpreadMoveState } from "./execute-move";
 import { executeMegaEvolution } from "./mega-evolve";
 import { ActionLogEntry, MoveAction, PossibleAction, PossibleTrainerAction, SwitchAction } from "./move-selection.contracts";
 import { getPlayerPossibleActions } from "./player-move-selection";
@@ -469,6 +469,7 @@ export function executeMoveOnState(state: BattleFieldState, trainer: Trainer, ac
 }
 
 function applyFieldEffects(field: Field, attackerSide: Side, defenderSide: Side, move: Move): void {
+    applyTerrainFromMove(field, move);
     switch(move.name) {
         case 'Stealth Rock':
             defenderSide.isSR = true;

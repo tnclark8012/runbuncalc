@@ -4,7 +4,7 @@ import { cpuRng, playerRng, RNGStrategy } from '../configuration';
 import { MoveScore } from './moveScore';
 import { calculateAllMoves, canUseDamagingMoves, findHighestDamageMove, moveKillsAttacker, moveWillFail, savedFromKO, scoreCPUMoves, toMoveResults } from './moveScoring';
 import { ActivePokemon, BattleFieldState, CpuTrainer, MoveResult, PlayerMoveConsideration, PlayerTrainer, PokemonPosition, Trainer, TurnOutcome } from './moveScoring.contracts';
-import { executeMove } from './phases/battle/execute-move';
+import { applyTerrainFromMove, executeMove } from './phases/battle/execute-move';
 import { CpuSwitchStrategy } from './switchStrategy.cpu';
 import { PartyOrderSwitchStrategy } from './switchStrategy.partyOrder';
 import { applyBoost, combinePerHitDamageRolls, getFinalSpeed } from './utils';
@@ -107,6 +107,7 @@ export class BattleSimulator {
 				let moveResult = executeMove(cpuPokemon.pokemon, playerPokemon.pokemon, cpuMove.move, this.currentTurnState.cpuField, this.cpuRngStrategy);
 				cpuPokemon.pokemon = moveResult.attacker;
 				playerPokemon.pokemon = moveResult.defender;
+				applyTerrainFromMove(this.currentTurnState.field, cpuMove.move);
 			}
 		};
 
@@ -116,6 +117,7 @@ export class BattleSimulator {
 				let moveResult = executeMove(playerPokemon.pokemon, cpuPokemon.pokemon, move.move, this.currentTurnState.playerField, playerRng);
 				playerPokemon.pokemon = moveResult.attacker;
 				cpuPokemon.pokemon = moveResult.defender;
+				applyTerrainFromMove(this.currentTurnState.field, move.move);
 			}
 		}
 
