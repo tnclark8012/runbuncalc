@@ -4,7 +4,7 @@ import { gen, RNGStrategy } from '../../../configuration';
 import { isContactMove } from '../../move-properties';
 import { calculateMoveResult, createMove } from '../../moveScoring';
 import { MoveResult } from '../../moveScoring.contracts';
-import { applyBoost, getHPAfterDamage, getPercentageOfMaxHP, isSuperEffective, isTargetImmuneToMoveKind } from '../../utils';
+import { applyBoost, applyFormeChangeAfterMove, getHPAfterDamage, getPercentageOfMaxHP, isSuperEffective, isTargetImmuneToMoveKind } from '../../utils';
 
 export interface SpreadMoveState {
 	didDamage: boolean;
@@ -95,6 +95,7 @@ export function executeMove(attacker: Pokemon, defender: Pokemon, moveOrMoveName
 	if (!spread) attackerHp = getHPAfterDamage(attacker, attackerHp, attackerMaxHP, getItemRecoil(attacker));
 	if (!spread && ['Explosion', 'Misty Explosion', 'Self-Destruct'].includes(move.name)) attackerHp = 0;
 	attacker = attacker.clone({ curHP: attackerHp });
+	if (didDamage) attacker = applyFormeChangeAfterMove(attacker, move.name);
 
 
 	defender = defender.clone({ curHP: defenderHp});
@@ -268,6 +269,7 @@ export function getSecondaryStatuses(moveName: string): Array<{ status: Pokemon[
 		'Poison Sting': oneStatus('psn', 0.3),
 		'Poison Tail': oneStatus('psn', 0.1),
 		'Pyro Ball': oneStatus('brn', 0.1),
+		'Relic Song': oneStatus('slp', 0.1),
 		'Sacred Fire': oneStatus('brn', 0.5),
 		'Scald': oneStatus('brn', 0.3),
 		'Searing Shot': oneStatus('brn', 0.3),
@@ -478,7 +480,6 @@ function getStatusAfterHit(attacker: Pokemon, defender: Pokemon, moveResult: Mov
 	const primaryStatus = getPrimaryStatus(moveResult.move.name);
 	if (primaryStatus) {
 		if (isTargetImmuneToMoveKind(moveResult.move.name, defender, field)) return '';
-		if (moveResult.move.name === 'Thunder Wave' && defender.hasType('Ground')) return '';
 		return canReceiveStatus(defender, primaryStatus) ? primaryStatus : '';
 	}
 

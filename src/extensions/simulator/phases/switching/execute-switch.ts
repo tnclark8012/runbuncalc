@@ -1,15 +1,17 @@
 import { Pokemon } from "@smogon/calc";
 import { BattleFieldState, PokemonPosition, Trainer } from "../../moveScoring.contracts";
 import { SwitchAction } from "../battle/move-selection.contracts";
+import { revertFormeOnSwitchOut } from "../../utils";
 
 export function executeSwitch(state: BattleFieldState, trainer: Trainer, action: SwitchAction): { outcome: BattleFieldState, description: string } {
     const newState = state.clone();
     const position = action.target.slot;
     const actingTrainer = newState.cpu.name === trainer.name ? newState.cpu : newState.player;
     // Get the active Pokemon to move to party
-    const initialActive = actingTrainer.active[position]?.pokemon;
+    let initialActive = actingTrainer.active[position]?.pokemon;
 
     if (initialActive) {
+        initialActive = revertFormeOnSwitchOut(initialActive);
         for (const stat of Object.keys(initialActive.boosts) as (keyof typeof initialActive.boosts)[])
             initialActive.boosts[stat] = 0;
 
