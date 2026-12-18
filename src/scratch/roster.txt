@@ -1,0 +1,179 @@
+Baby (Qwilfish)
+Level: 32
+Mild Nature
+Ability: Intimidate
+IVs: 6 HP / 26 Atk / 10 Def / 24 SpA / 29 SpD / 21 Spe
+- Waterfall
+- Poison Jab
+- Pin Missile
+- Revenge
+
+2 (Mienfoo) @ Chesto Berry
+Level: 32
+Bashful Nature
+Ability: Regenerator
+IVs: 13 HP / 31 Atk / 9 Def / 11 SpA / 7 SpD / 31 Spe
+- Drain Punch
+- Rock Smash
+- Fake Out
+- Vacuum Wave
+
+Coming (Luxray)
+Level: 32
+Gentle Nature
+Ability: Intimidate
+IVs: 16 HP / 3 Atk / 19 Def / 29 SpA / 9 SpD / 14 Spe
+- Covet
+- Nuzzle
+- Charm
+- Wild Charge
+
+June (Sealeo)
+Level: 32
+Naughty Nature
+Ability: Thick Fat
+IVs: 25 HP / 23 Atk / 4 Def / 3 SpA / 25 SpD / 5 Spe
+- Charm
+- Brine
+- Aurora Beam
+- Icy Wind
+
+June (Grotle)
+Level: 32
+Quirky Nature
+Ability: Shell Armor
+IVs: 31 HP / 31 Atk / 31 Def / 27 SpA / 16 SpD / 0 Spe
+- Mega Drain
+- Seed Bomb
+- Bite
+- Sand Tomb
+
+Coming (Mudbray)
+Level: 22
+Quirky Nature
+Ability: Tangling Hair
+IVs: 18 HP / 14 Atk / 27 Def / 23 SpA / 6 SpD / 14 Spe
+- Stomping Tantrum
+- Bulldoze
+- Double Kick
+- Smack Down
+
+Baby (Palpitoad)
+Level: 32
+Careful Nature
+Ability: Swift Swim
+IVs: 14 HP / 23 Atk / 23 Def / 15 SpA / 3 SpD / 31 Spe
+- Mud Shot
+- Growl
+- Hyper Voice
+- Muddy Water
+
+2027 (Eldegoss)
+Level: 32
+Bashful Nature
+Ability: Cotton Down
+IVs: 31 HP / 12 Atk / 10 Def / 25 SpA / 9 SpD / 2 Spe
+- Leaf Tornado
+- Synthesis
+- Rapid Spin
+- Magical Leaf
+
+June (Tirtouga) @ Oran Berry
+Level: 32
+Modest Nature
+Ability: Solid Rock
+IVs: 11 HP / 2 Atk / 18 Def / 16 SpA / 30 SpD / 0 Spe
+- Protect
+- Crunch
+- Rock Slide
+- Aqua Jet
+
+Kiki (Clamperl)
+Level: 14
+Bashful Nature
+Ability: Shell Armor
+IVs: 15 HP / 1 Atk / 18 Def / 27 SpA / 13 SpD / 23 Spe
+- Clamp
+- Whirlpool
+- Brine
+
+June (Diggersby) @ Soft Sand
+Level: 32
+Adamant Nature
+Ability: Cheek Pouch
+IVs: 21 HP / 21 Atk / 26 Def / 13 SpA / 13 SpD / 21 Spe
+- Bulldoze
+- Mud Shot
+- Quick Attack
+- Dig
+
+Ricky (Octillery)
+Level: 25
+Quiet Nature
+Ability: Suction Cups
+IVs: 22 HP / 14 Atk / 25 Def / 9 SpA / 13 SpD / 21 Spe
+- Bubble Beam
+- Octazooka
+- Psybeam
+- Aurora Beam
+
+2 (Salazzle)
+Level: 32
+Bold Nature
+Ability: Corrosion
+IVs: 27 HP / 3 Atk / 29 Def / 14 SpA / 12 SpD / 16 Spe
+- Flame Burst
+- Venoshock
+- Toxic
+- Encore
+
+Roxie (Rockruff)
+Level: 16
+Calm Nature
+Ability: Vital Spirit
+IVs: 17 HP / 7 Atk / 19 Def / 1 SpA / 28 SpD / 17 Spe
+- Sand Attack
+- Rock Throw
+- Bite
+- Roar
+
+2 (Fletchinder)
+Level: 32
+Mild Nature
+Ability: Flame Body
+IVs: 20 HP / 16 Atk / 3 Def / 2 SpA / 24 SpD / 25 Spe
+- Aerial Ace
+- Will-O-Wisp
+- Quick Attack
+- Roost
+
+June (Growlithe-Hisui)
+Level: 32
+Lax Nature
+Ability: Rock Head
+IVs: 3 HP / 5 Atk / 21 Def / 31 SpA / 31 SpD / 31 Spe
+- Ember
+- Rock Slide
+- Fire Fang
+- Smack Down
+
+Baby (Weepinbell)
+Level: 26
+Quiet Nature
+Ability: Chlorophyll
+IVs: 12 HP / 1 Atk / 16 Def / 17 SpA / 5 SpD / 26 Spe
+- Razor Leaf
+- Poison Powder
+- Acid
+- Stun Spore
+
+Baby (Musharna) @ Wise Glasses
+Level: 32
+Bold Nature
+Ability: Synchronize
+IVs: 31 HP / 23 Atk / 4 Def / 27 SpA / 26 SpD / 28 Spe
+- Psybeam
+- Dazzling Gleam
+- Psyshock
+- Yawn
+
