@@ -267,10 +267,10 @@ inGen(RunAndBun, ({ gen, calculate, Pokemon, Move }) => {
         expect(executeMove(attacker, defender.clone({ curHP: 1 }), 'Super Fang', new Field(), cpuRng).defender.curHP()).toBe(0);
       });
 
-      it('Super Fang does not affect a Ghost type', () => {
+      it('Super Fang is a Dark move in Run & Bun, so it hits a Ghost type', () => {
         const attacker = Pokemon('Dedenne', { level: 39 });
         const defender = Pokemon('Gengar', { level: 39 });
-        expect(executeMove(attacker, defender, 'Super Fang', new Field(), cpuRng).defender.curHP()).toBe(defender.maxHP());
+        expect(executeMove(attacker, defender, 'Super Fang', new Field(), cpuRng).defender.curHP()).toBe(defender.maxHP() - Math.floor(defender.maxHP() / 2));
       });
     })
 
