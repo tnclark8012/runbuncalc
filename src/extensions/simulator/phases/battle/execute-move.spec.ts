@@ -234,6 +234,25 @@ inGen(RunAndBun, ({ gen, calculate, Pokemon, Move }) => {
     });
 
     describe('Move effects', () => {
+      it('Relic Song toggles Meloetta forme on hit and can put the target to sleep', () => {
+        const meloetta = Pokemon('Meloetta', { level: 41, ability: 'Serene Grace', curHP: 100, boosts: { atk: 1 } });
+        const defender = Pokemon('Snorlax', { level: 50 });
+
+        const pirouette = executeMove(meloetta, defender, 'Relic Song', new Field(), cpuRng).attacker;
+        expect(pirouette.name).toBe('Meloetta-Pirouette');
+        expect(pirouette.id).toBe(meloetta.id);
+        expect(pirouette.types).toEqual(['Normal', 'Fighting']);
+        expect(pirouette.curHP()).toBe(100);
+        expect(pirouette.boosts.atk).toBe(1);
+        expect(executeMove(pirouette, defender, 'Relic Song', new Field(), cpuRng).attacker.name).toBe('Meloetta');
+
+        const ghost = Pokemon('Gengar', { level: 50 });
+        expect(executeMove(meloetta, ghost, 'Relic Song', new Field(), cpuRng).attacker.name).toBe('Meloetta');
+
+        const outcomes = executeMoveOutcomes(meloetta, defender, Move('Relic Song'), new Field(), cpuRng, true);
+        expect(outcomes.filter(outcome => outcome.defender.status === 'slp').reduce((sum, outcome) => sum + outcome.probability, 0)).toBeCloseTo(0.2);
+      });
+
       it('Rock smash', () => {
         const { Gossifleur } = getBox();
         const [_, Clobbopus ] = OpposingTrainer('Triathlete Mikey');

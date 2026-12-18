@@ -7,7 +7,7 @@ import { ActivePokemon, BattleFieldState, CpuTrainer, MoveResult, PlayerMoveCons
 import { applyTerrainFromMove, executeMove } from './phases/battle/execute-move';
 import { CpuSwitchStrategy } from './switchStrategy.cpu';
 import { PartyOrderSwitchStrategy } from './switchStrategy.partyOrder';
-import { applyBoost, combinePerHitDamageRolls, getFinalSpeed } from './utils';
+import { applyBoost, applyDownload, combinePerHitDamageRolls, getFinalSpeed } from './utils';
 
 export interface BattleResult {
 	winner: Pokemon;
@@ -276,5 +276,9 @@ function applyAbilityToOpponent(attacker: ActivePokemon, opponent: ActivePokemon
 		!opponent.pokemon.hasAbility('Clear Body')) {
 		attacker.pokemon.abilityOn = false;
 		applyBoost(opponent.pokemon.boosts, 'atk', -1);
+	}
+
+	if (attacker.firstTurnOut) {
+		applyDownload(attacker.pokemon, [opponent.pokemon]);
 	}
 }

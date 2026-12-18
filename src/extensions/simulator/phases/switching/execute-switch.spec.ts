@@ -110,5 +110,22 @@ inGen(8, ({ Pokemon, Move }) => {
       expect(result.player.party[0].curHP()).toBe(20);
       expect(result.player.party[0].status).toBe('par');
     });
+
+    it('reverts Meloetta-Pirouette to its base forme on switch-out', () => {
+      const outgoing = Pokemon('Meloetta-Pirouette', { curHP: 50 });
+      const reserve = Pokemon('Mienfoo');
+      const state = new BattleFieldState(
+        new PlayerTrainer([new PokemonPosition(Pokemon('Bulbasaur'))], []),
+        new CpuTrainer([new PokemonPosition(outgoing)], [reserve]),
+        new Field(),
+      );
+
+      const result = executeSwitch(state, state.cpu, {
+        type: 'switch', switchIn: reserve, target: { slot: 0 },
+      }).outcome;
+      expect(result.cpu.party[0].name).toBe('Meloetta');
+      expect(result.cpu.party[0].equals(outgoing)).toBe(true);
+      expect(result.cpu.party[0].curHP()).toBe(50);
+    });
   });
 });

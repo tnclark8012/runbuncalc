@@ -875,13 +875,30 @@ export function calculateAllMoves(gen: Generation, attacker: Pokemon, defender: 
 
 /** Wraps the calc to account for moves it doesn't implement. */
 export function calculateDamage(gen: Generation, attacker: Pokemon, defender: Pokemon, move: Move, field: Field): Result {
-    const result = calculate(gen, attacker, defender, move, field);
+    const result = calculateWithoutDownload(gen, attacker, defender, move, field);
     if (move.named('Super Fang')) {
-        // Super Fang halves the target's current HP, unless the target is immune (e.g. a Ghost type).
-        const probe = new Move(move.gen, move.name, { ability: move.ability, item: move.item, species: move.species, overrides: { basePower: 1 } });
-        if ([calculate(gen, attacker, defender, probe, field).damage].flat(2).some(damage => damage > 0))
+        // Super Fang halves the target's current HP. In Run & Bun it's a Dark move, so it still has to land (e.g. not blocked by Protect or an ability).
+        const probe = new Move(move.gen, move.name, { ability: move.ability, item: move.item, species: move.species, overrides: { basePower: 1, type: 'Dark' } });
+        if ([calculateWithoutDownload(gen, attacker, defender, probe, field).damage].flat(2).some(damage => damage > 0))
             result.damage = Math.max(1, Math.floor(defender.curHP() / 2));
     }
+    return result;
+}
+
+/**
+ * The calc applies Download on every calculation against the current target. The simulator applies it once on
+ * switch-in instead, so hide the ability from the calc to avoid double (or retargeted) boosts.
+ */
+function calculateWithoutDownload(gen: Generation, attacker: Pokemon, defender: Pokemon, move: Move, field: Field): Result {
+    const hideDownload = (pokemon: Pokemon) => {
+        if (!pokemon.hasAbility('Download')) return pokemon;
+        const clone = pokemon.clone();
+        clone.ability = undefined;
+        return clone;
+    };
+    const result = calculate(gen, hideDownload(attacker), hideDownload(defender), move, field);
+    result.attacker.ability = attacker.ability;
+    result.defender.ability = defender.ability;
     return result;
 }
 
