@@ -5,13 +5,60 @@ import {
 } from '@smogon/calc';
 import { gen } from '../configuration';
 import { create1v1BattleState, importTeam } from './helper';
-import { createMove, megaEvolve, scoreCPUMoves, toMoveResult } from './moveScoring';
+import { calculateAllMoves, createMove, megaEvolve, scoreCPUMoves, toMoveResult } from './moveScoring';
 import { inGen } from './test-helper';
 import { combinePerHitDamageRolls } from './utils';
 
 const RunAndBun = 8;
 inGen(RunAndBun, ({ }) => {
   describe('Move Scoring', () => {
+    test('Download boost is only applied by the simulator, not again by the calc', () => {
+      const [porygon2, mudsdale] = importTeam(`
+Porygon2 @ Eviolite
+Level: 41
+Modest Nature
+Ability: Download
+- Ice Beam
+
+Mudsdale
+Level: 42
+Ability: Stamina
+- Earthquake
+`);
+      const unboosted = toMoveResult(calculateAllMoves(gen, porygon2, mudsdale, new Field())[0]);
+      const boostedPorygon2 = porygon2.clone({ boosts: { spa: 1 } });
+      const boostedResult = calculateAllMoves(gen, boostedPorygon2, mudsdale, new Field())[0];
+      const boosted = toMoveResult(boostedResult);
+      const manual = calculate(gen, porygon2.clone({ ability: undefined, boosts: { spa: 1 } }), mudsdale, createMove(porygon2, 'Ice Beam'), new Field());
+
+      expect(boosted.highestRollPerHitDamage).toEqual(toMoveResult(manual).highestRollPerHitDamage);
+      expect(combinePerHitDamageRolls(unboosted.highestRollPerHitDamage)).toBeLessThan(combinePerHitDamageRolls(boosted.highestRollPerHitDamage));
+      expect(boostedResult.attacker.ability).toBe('Download');
+    });
+
+    test('AI never uses Thunder Wave against a Ground type', () => {
+      const [porygon2, mudsdale] = importTeam(`
+Porygon2 @ Eviolite
+Level: 41
+Modest Nature
+Ability: Download
+- Thunder Wave
+- Ice Beam
+
+Mudsdale
+Level: 42
+Ability: Stamina
+- High Horsepower
+`);
+      const field = new Field();
+      const cpuResults = calculateAllMoves(gen, porygon2, mudsdale, field);
+      const playerMove = toMoveResult(calculateAllMoves(gen, mudsdale, porygon2, field)[0]);
+      const scores = scoreCPUMoves(cpuResults, playerMove, create1v1BattleState(mudsdale, porygon2));
+      const thunderWave = scores.find(score => score.move.move.name === 'Thunder Wave');
+
+      expect(thunderWave?.getScores().some(score => score.modifier >= 0) ?? false).toBe(false);
+    });
+
     test.each([
       { scratchRolls: [8, 8, 12] },
       { scratchRolls: [[3, 3, 5], [5, 5, 7]] },

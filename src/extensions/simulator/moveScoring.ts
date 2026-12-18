@@ -868,9 +868,26 @@ export function createMove(pokemon: Pokemon, moveName: string | Move): Move {
 export function calculateAllMoves(gen: Generation, attacker: Pokemon, defender: Pokemon, attackerField: Field): Result[] {
     var results = [];
     for (var i = 0; i < attacker.moves.length; i++) {
-        results[i] = calculate(gen, attacker, defender, createMove(attacker, attacker.moves[i]), attackerField);
+        results[i] = calculateWithoutDownload(gen, attacker, defender, createMove(attacker, attacker.moves[i]), attackerField);
     }
     return results;
+}
+
+/**
+ * The calc applies Download on every calculation against the current target. The simulator applies it once on
+ * switch-in instead, so hide the ability from the calc to avoid double (or retargeted) boosts.
+ */
+function calculateWithoutDownload(gen: Generation, attacker: Pokemon, defender: Pokemon, move: Move, field: Field): Result {
+    const hideDownload = (pokemon: Pokemon) => {
+        if (!pokemon.hasAbility('Download')) return pokemon;
+        const clone = pokemon.clone();
+        clone.ability = undefined;
+        return clone;
+    };
+    const result = calculate(gen, hideDownload(attacker), hideDownload(defender), move, field);
+    result.attacker.ability = attacker.ability;
+    result.defender.ability = defender.ability;
+    return result;
 }
 
 export function calculateMoveResult(attacker: Pokemon, defender: Pokemon, moveName: string, field: Field, attackerRng: RNGStrategy): MoveResult;
@@ -881,7 +898,7 @@ export function calculateMoveResult(attacker: Pokemon, defender: Pokemon, moveOr
         move = move.clone();
         move.isCrit = true;
     }
-    let calcResult = calculate(gen, attacker, defender, move, field);
+    let calcResult = calculateWithoutDownload(gen, attacker, defender, move, field);
     let moveResult = toMoveResult(calcResult);
     return moveResult;
 }
