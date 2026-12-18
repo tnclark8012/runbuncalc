@@ -259,6 +259,19 @@ inGen(RunAndBun, ({ gen, calculate, Pokemon, Move }) => {
         let executionResult = executeMove(Clobbopus, Gossifleur, 'Rock Smash', new Field(), cpuRng);
         expect(executionResult.defender.boosts.def).toBe(-1);
       })
+
+      it('Super Fang halves the target\'s current HP (#213)', () => {
+        const attacker = Pokemon('Dedenne', { level: 39 });
+        const defender = Pokemon('Torterra', { level: 42, curHP: 101 });
+        expect(executeMove(attacker, defender, 'Super Fang', new Field(), cpuRng).defender.curHP()).toBe(51);
+        expect(executeMove(attacker, defender.clone({ curHP: 1 }), 'Super Fang', new Field(), cpuRng).defender.curHP()).toBe(0);
+      });
+
+      it('Super Fang is a Dark move in Run & Bun, so it hits a Ghost type', () => {
+        const attacker = Pokemon('Dedenne', { level: 39 });
+        const defender = Pokemon('Gengar', { level: 39 });
+        expect(executeMove(attacker, defender, 'Super Fang', new Field(), cpuRng).defender.curHP()).toBe(defender.maxHP() - Math.floor(defender.maxHP() / 2));
+      });
     })
 
     test('Life orb', () => {

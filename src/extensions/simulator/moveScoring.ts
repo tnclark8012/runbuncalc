@@ -496,7 +496,7 @@ export function specificMoves(moveScore: MoveScore, consideration: CPUMoveConsid
         case 'Grassy Terrain':
         case 'Misty Terrain':
         case 'Psychic Terrain':
-            if (consideration.field.terrain === moveName) {
+            if (consideration.field.terrain && `${consideration.field.terrain} Terrain` === moveName) {
                 moveScore.never();
             }
             else {
@@ -868,9 +868,21 @@ export function createMove(pokemon: Pokemon, moveName: string | Move): Move {
 export function calculateAllMoves(gen: Generation, attacker: Pokemon, defender: Pokemon, attackerField: Field): Result[] {
     var results = [];
     for (var i = 0; i < attacker.moves.length; i++) {
-        results[i] = calculateWithoutDownload(gen, attacker, defender, createMove(attacker, attacker.moves[i]), attackerField);
+        results[i] = calculateDamage(gen, attacker, defender, createMove(attacker, attacker.moves[i]), attackerField);
     }
     return results;
+}
+
+/** Wraps the calc to account for moves it doesn't implement. */
+export function calculateDamage(gen: Generation, attacker: Pokemon, defender: Pokemon, move: Move, field: Field): Result {
+    const result = calculateWithoutDownload(gen, attacker, defender, move, field);
+    if (move.named('Super Fang')) {
+        // Super Fang halves the target's current HP. In Run & Bun it's a Dark move, so it still has to land (e.g. not blocked by Protect or an ability).
+        const probe = new Move(move.gen, move.name, { ability: move.ability, item: move.item, species: move.species, overrides: { basePower: 1, type: 'Dark' } });
+        if ([calculateWithoutDownload(gen, attacker, defender, probe, field).damage].flat(2).some(damage => damage > 0))
+            result.damage = Math.max(1, Math.floor(defender.curHP() / 2));
+    }
+    return result;
 }
 
 /**
@@ -898,7 +910,7 @@ export function calculateMoveResult(attacker: Pokemon, defender: Pokemon, moveOr
         move = move.clone();
         move.isCrit = true;
     }
-    let calcResult = calculateWithoutDownload(gen, attacker, defender, move, field);
+    let calcResult = calculateDamage(gen, attacker, defender, move, field);
     let moveResult = toMoveResult(calcResult);
     return moveResult;
 }

@@ -110,6 +110,40 @@ describe('gradeMatchup', () => {
 			expect(result.finalState.player.active[0].pokemon.status).toBe('par');
 		});
 	});
+
+	describe('Super Fang and Electric Terrain (#213)', () => {
+		// Sets from the bug report in #213.
+		const dedenne = () => new Pokemon(8, 'Dedenne', {
+			level: 39, ability: 'Cheek Pouch', nature: 'Timid', item: 'Focus Sash',
+			moves: ['Thunderbolt', 'Dazzling Gleam', 'Super Fang', 'Electric Terrain'],
+		});
+		const torterra = () => new Pokemon(8, 'Torterra', {
+			level: 42, ability: 'Shell Armor', nature: 'Quirky',
+			ivs: { hp: 31, atk: 31, def: 31, spa: 27, spd: 16, spe: 0 },
+			moves: ['Giga Drain', 'Seed Bomb', 'Bite', 'Stomping Tantrum'],
+		});
+		const carracosta = () => new Pokemon(8, 'Carracosta', {
+			level: 40, ability: 'Solid Rock', nature: 'Modest',
+			ivs: { hp: 11, atk: 2, def: 18, spa: 16, spd: 30, spe: 0 },
+			moves: ['Protect', 'Razor Shell', 'Rock Slide', 'Aqua Jet'],
+		});
+
+		test('the CPU sets Electric Terrain once, then attacks', () => {
+			const result = gradeMatchup(gen, torterra(), dedenne(), new Field());
+			expect(result.playerWon).toBe(true);
+			expect(result.finalState.field.terrain).toBe('Electric');
+			// Super Fang and Dazzling Gleam chip Torterra while it breaks the Focus Sash.
+			expect(result.finalState.player.active[0].pokemon.curHP()).toBeLessThan(torterra().maxHP());
+		});
+
+		test('picks the Pokemon that wins', () => {
+			const torterraResult = gradeMatchup(gen, torterra(), dedenne(), new Field());
+			const carracostaResult = gradeMatchup(gen, carracosta(), dedenne(), new Field());
+			// Electric Terrain boosts Thunderbolt enough to beat Carracosta.
+			expect(carracostaResult.playerWon).toBe(false);
+			expect(getBestResult([carracostaResult, torterraResult])).toBe(torterraResult);
+		});
+	});
 });
 
 describe('getBestResult', () => {
