@@ -58,4 +58,19 @@ describe('planned party rebase', () => {
       .toEqual({kept: false, reason: 'No longer in your possession: Pikachu (Sparky), Gardevoir (Gala).'});
     expect(result.collection.Imported.party).toEqual(['Bulbasaur (Leaf)']);
   });
+
+  it('does not re-add a planned member excluded from calculator sets', () => {
+    const result = exported();
+    delete result.identities['Gardevoir (Gala)'];
+    delete result.identities['Gardevoir-Mega (Gala)'];
+    delete result.collection.Imported.customSets.Gardevoir;
+    delete result.collection.Imported.customSets['Gardevoir-Mega'];
+
+    expect(rebasePlannedParty(
+      [{id: 'Gardevoir (Gala)', item: '', identity: a}],
+      save([{identity: c}, {identity: a}]),
+      result,
+    )).toEqual({kept: false, reason: 'Excluded from calculator sets: Gardevoir (Gala).'});
+    expect(result.collection.Imported.party).toEqual(['Bulbasaur (Leaf)']);
+  });
 });

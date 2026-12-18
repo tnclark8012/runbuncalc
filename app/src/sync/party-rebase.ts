@@ -34,7 +34,7 @@ export function resolvePlannedParty(planned: PlannedParty): ResolvedPlannedMembe
 
 /**
  * Keeps the planned party (membership, order and held items) in a freshly exported save collection,
- * so long as every member is still owned. Otherwise the save's own party is left in place.
+ * so long as every member is still owned and available as a calculator set. Otherwise the save's own party is left in place.
  */
 export function rebasePlannedParty(
   members: ResolvedPlannedMember[], snapshot: GameStateSnapshot, exported: SnapshotBoxExport,
@@ -45,6 +45,11 @@ export function rebasePlannedParty(
     !owned.some(mon => !mon.isEgg && !mon.isBadEgg && sameIdentity(mon.identity, member.identity)));
   if (missing.length) {
     return {kept: false, reason: `No longer in your possession: ${missing.map(member => member.id).join(', ')}.`};
+  }
+  const unavailable = members.filter(member =>
+    !Object.values(exported.identities).some(identity => sameIdentity(identity, member.identity)));
+  if (unavailable.length) {
+    return {kept: false, reason: `Excluded from calculator sets: ${unavailable.map(member => member.id).join(', ')}.`};
   }
   const party = members.map(member => {
     const candidates = Object.entries(exported.identities).filter(([, identity]) => sameIdentity(identity, member.identity));

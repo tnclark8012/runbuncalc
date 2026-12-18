@@ -2,6 +2,8 @@ import { Generations, MEGA_STONES, toID } from '@smogon/calc';
 import type { IVRecord, SetCollectionData } from '../../extensions/core/storage.contracts';
 import type { GameStateSnapshot, SnapshotPokemon, Stats } from './types';
 
+const POKEMON_BOX_CAPACITY = 30;
+
 function legacyStats(stats: Stats): IVRecord {
   return { hp: stats.hp, at: stats.attack, df: stats.defense, sp: stats.speed, sa: stats.specialAttack, sd: stats.specialDefense };
 }
@@ -31,7 +33,23 @@ export function snapshotToBoxExport(snapshot: GameStateSnapshot, collectionName 
   };
   const warnings: string[] = [];
   const identities: SnapshotBoxExport['identities'] = {};
-  const ownedPokemon = [...snapshot.player.party, ...snapshot.player.boxes.flatMap(box => box.pokemon)];
+  const boxes = snapshot.player.boxes;
+  const finalBox = boxes[boxes.length - 1];
+  const excludedBoxIndexes = new Set<number>();
+  if (finalBox) {
+    excludedBoxIndexes.add(finalBox.index);
+    if (finalBox.pokemon.length === POKEMON_BOX_CAPACITY && boxes.length > 1) {
+      excludedBoxIndexes.add(boxes[boxes.length - 2].index);
+    }
+  }
+  for (const box of boxes) {
+    if (!excludedBoxIndexes.has(box.index) || box.pokemon.length === 0) continue;
+    warnings.push(`Skipped ${box.pokemon.length} Pokemon in PC box ${box.index + 1} because it is designated as fainted.`);
+  }
+  const ownedPokemon = [
+    ...snapshot.player.party,
+    ...boxes.flatMap(box => excludedBoxIndexes.has(box.index) ? [] : box.pokemon),
+  ];
   const originalNames = new Map<string, Set<string>>();
   for (const pokemon of ownedPokemon) {
     if (pokemon.isEgg || pokemon.isBadEgg) continue;

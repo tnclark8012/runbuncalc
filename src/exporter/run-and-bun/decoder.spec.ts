@@ -416,6 +416,39 @@ describe('Run & Bun John GBA decoder', () => {
     }
   });
 
+  it('excludes the last PC box, and the previous box when the last one is full, without changing snapshot data', () => {
+    const f = fixture();
+    const snapshot = decodeRunAndBunMemory(f.bytes);
+    const boxed = snapshot.player.boxes[2].pokemon[0];
+    const putInBox = (box: number, slot: number, nickname: string, personality: number) => ({
+      ...boxed,
+      id: `box:${box}:${slot}`,
+      identity: {...boxed.identity, personality},
+      location: {kind: 'box' as const, box, slot},
+      nickname,
+    });
+    snapshot.player.boxes[12].pokemon = [putInBox(12, 0, 'Previous', 1200)];
+    snapshot.player.boxes[13].pokemon = [putInBox(13, 0, 'Fainted', 1300)];
+
+    const notFull = snapshotToBoxExport(snapshot);
+    const notFullData = Object.values(notFull.collection)[0];
+    expect(notFullData.customSets.Bulbasaur.Previous).toBeDefined();
+    expect(notFullData.customSets.Bulbasaur.Fainted).toBeUndefined();
+    expect(notFull.warnings).toContain('Skipped 1 Pokemon in PC box 14 because it is designated as fainted.');
+
+    snapshot.player.boxes[13].pokemon = Array.from({length: 30}, (_, slot) =>
+      putInBox(13, slot, `Fainted ${slot}`, 1300 + slot));
+    const full = snapshotToBoxExport(snapshot);
+    const fullData = Object.values(full.collection)[0];
+    expect(fullData.customSets.Bulbasaur.Previous).toBeUndefined();
+    expect(fullData.customSets.Bulbasaur['Fainted 0']).toBeUndefined();
+    expect(fullData.party).toEqual(['Bulbasaur (Test)']);
+    expect(fullData.gameStateSnapshot.player.boxes[12].pokemon).toHaveLength(1);
+    expect(fullData.gameStateSnapshot.player.boxes[13].pokemon).toHaveLength(30);
+    expect(full.warnings).toContain('Skipped 1 Pokemon in PC box 13 because it is designated as fainted.');
+    expect(full.warnings).toContain('Skipped 30 Pokemon in PC box 14 because it is designated as fainted.');
+  });
+
   it('numbers duplicate nicknames without taking another Pokemon original nickname or losing party references', () => {
     const f = fixture();
     const snapshot = decodeRunAndBunMemory(f.bytes);
