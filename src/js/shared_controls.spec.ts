@@ -29,6 +29,16 @@ describe('Dex entry links', () => {
     context
   );
 
+  it('recognizes Madeline and Camper Lawrence as double battles', () => {
+    const isDoubleBattleTrainer: (trainerName: string) => boolean = runInNewContext(
+      readFileSync(join(__dirname, 'shared_controls.js'), 'utf8') + '\nisDoubleBattleTrainer;',
+      context
+    );
+
+    expect(isDoubleBattleTrainer('Parasol Lady Madeline')).toBe(true);
+    expect(isDoubleBattleTrainer('Camper Lawrence')).toBe(true);
+  });
+
   it.each([
     ['Piplup', 'piplup'],
     ['Mr. Mime', 'mrmime'],

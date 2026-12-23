@@ -1523,6 +1523,7 @@ function getSrcImgPokemon(poke) {
 function get_trainer_poks(trainer_name) {
 	var true_name = trainer_name.split("(")[1].split("\n")[0].trim()
 	window.CURRENT_TRAINER = true_name.substring(0, true_name.length - 1);
+	toggleDoubles(isDoubleBattleTrainer(window.CURRENT_TRAINER));
 	var matches = []
 	for (i in TR_NAMES) {
 		if (TR_NAMES[i].includes(true_name)) {
@@ -1530,6 +1531,13 @@ function get_trainer_poks(trainer_name) {
 		}
 	}
 	return matches
+}
+
+function isDoubleBattleTrainer(trainerName) {
+	return trainerName.includes('&')
+		|| trainerName.includes(' And ')
+		|| trainerName === 'Parasol Lady Madeline'
+		|| trainerName === 'Camper Lawrence';
 }
 
 function topPokemonIcon(fullname, node) {
@@ -1601,8 +1609,7 @@ function selectTrainer(value) {
 					return false
 				}
 				window.CURRENT_TRAINER = pok_tr_names[i];
-				const isDoubleBattle = window.CURRENT_TRAINER.includes('&') || window.CURRENT_TRAINER.includes(' And ');
-				toggleDoubles(isDoubleBattle);
+				toggleDoubles(isDoubleBattleTrainer(window.CURRENT_TRAINER));
 
 				var set = `${pok_name} (${pok_tr_names[i]})`;
 				$('.opposing').val(set);
