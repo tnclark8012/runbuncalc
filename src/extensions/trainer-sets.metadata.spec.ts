@@ -41,8 +41,8 @@ describe('trainer healing availability', () => {
       334, 20, 21, 426, 572, 573, 574, 179, 425, 266, 616, 621, 136, 337, 483, 604,
     ];
 
-    function progress(defeatedTrainerIds: number[] = []): RunAndBunProgress {
-      return { defeatedTrainerIds, battleActivity: 'outside-battle', battleTypeFlagsRaw: 0xC, opponentTrainerIdA: null };
+    function progress(defeatedTrainerIds: number[] = [], rivalBranch: RunAndBunProgress['rivalBranch'] = null): RunAndBunProgress {
+      return { defeatedTrainerIds, rivalBranch, battleActivity: 'outside-battle', battleTypeFlagsRaw: 0xC, opponentTrainerIdA: null };
     }
 
     it('does not skip an earlier unbeaten encounter after later gym or same-named rematch victories', () => {
@@ -86,10 +86,40 @@ describe('trainer healing availability', () => {
       });
     });
 
-    it('returns unknown at the first unresolved alternate branch even when later trainer flags are set', () => {
+    it('returns unknown at Cycling Road without a valid rival branch even when later trainer flags are set', () => {
       expect(resolveNextRequiredCalculatorTrainer(progress(Array.from({ length: 864 }, (_, id) => id)))).toEqual({
         status: 'unknown',
-        reason: expect.stringContaining('Trainer Rival Cycling Road Sceptile'),
+        reason: expect.stringContaining("the save's rival branch is unknown"),
+      });
+    });
+
+    it.each<[0 | 1 | 2, 0 | 1, TrainerNames, number]>([
+      [0, 0, 'Trainer Rival Cycling Road Blaziken', 533],
+      [1, 1, 'Trainer Rival Cycling Road Swampert', 527],
+      [2, 0, 'Trainer Rival Cycling Road Sceptile', 530],
+    ])('selects only the Cycling Road team for starter choice %i and player gender %i', (starterChoice, playerGender, trainerName, gameTrainerId) => {
+      const facts = progress(
+        Array.from({ length: 864 }, (_, id) => id).filter(id => id !== gameTrainerId && id !== 302 && id !== 699),
+        { starterChoice, playerGender },
+      );
+      expect(resolveNextRequiredCalculatorTrainer(facts)).toMatchObject({
+        status: 'resolved', trainerName, trainerIndex: getTrainerIndexByTrainerName(trainerName), gameTrainerId,
+      });
+      facts.defeatedTrainerIds = facts.defeatedTrainerIds.filter(id => ![521, 524, 527, 530, 533, 536].includes(id));
+      facts.defeatedTrainerIds.push(gameTrainerId);
+      expect(resolveNextRequiredCalculatorTrainer(facts)).toMatchObject({
+        status: 'resolved', trainerName: 'Pokéfan Isabel & Kaleb', gameTrainerId: 302,
+      });
+    });
+
+    it('advances past Expert Nancy but does not skip the unmapped Lavaridge section', () => {
+      const facts = progress(Array.from({ length: 864 }, (_, id) => id).filter(id => id !== 679), { starterChoice: 0, playerGender: 0 });
+      expect(resolveNextRequiredCalculatorTrainer(facts)).toMatchObject({
+        status: 'resolved', trainerName: 'Sr. And Jr. Tyra And Ivy', gameTrainerId: 679,
+      });
+      facts.defeatedTrainerIds.push(679);
+      expect(resolveNextRequiredCalculatorTrainer(facts)).toMatchObject({
+        status: 'unknown', reason: expect.stringContaining('Kindler Jace'),
       });
     });
 

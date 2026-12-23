@@ -137,7 +137,7 @@ describe('Run & Bun John GBA decoder', () => {
     });
     expect(player.bag[5].items[0]).toMatchObject({ slot: 0, quantity: 2 });
     expect(player.itemTotals).toEqual([{ item: { id: 1, name: 'Poke Ball' }, inBag: 2, held: 2, total: 4 }]);
-    expect(snapshot.coverage.progress).toBe('trainer-defeat-flags-only');
+    expect(snapshot.coverage.progress).toBe('trainer-defeat-flags-and-rival-branch');
   });
 
   it('decodes all 24 record permutations and rejects corrupted Pokemon checksums', () => {

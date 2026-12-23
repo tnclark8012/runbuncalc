@@ -27,7 +27,7 @@ const identity = {personality: 42, originalTrainerId: 7};
 
 function snapshot(defeated: number[], hp = 30, owned = [identity]): GameStateSnapshot {
   return {
-    progress: {defeatedTrainerIds: defeated, battleActivity: 'outside-battle', battleTypeFlagsRaw: 0, opponentTrainerIdA: null},
+    progress: {defeatedTrainerIds: defeated, rivalBranch: null, battleActivity: 'outside-battle', battleTypeFlagsRaw: 0, opponentTrainerIdA: null},
     player: {
       party: owned.map((mon, slot) => ({identity: mon, location: {kind: 'party', slot}, isEgg: false, isBadEgg: false, condition: {hp}})),
       boxes: [],
