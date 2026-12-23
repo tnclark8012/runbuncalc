@@ -5,11 +5,17 @@ function fixture() {
   const bytes = new Uint8Array(JOHN_GBA_STATE_SIZE);
   const view = new DataView(bytes.buffer);
   const saveBlock1 = 0x02010000;
+  const saveBlock2 = 0x02009000;
   view.setUint32(0, 10, true);
   view.setUint32(0x1DF + 0x5D9C, saveBlock1, true);
+  view.setUint32(0x1DF + 0x5DA0, saveBlock2, true);
   return {
     bytes,
     memory: new SnapshotMemory(bytes),
+    setRivalBranch(starterChoice: number, playerGender: number) {
+      view.setUint16(0x85DF + saveBlock1 - 0x02000000 + 0x1786, starterChoice, true);
+      bytes[0x85DF + saveBlock2 - 0x02000000 + 8] = playerGender;
+    },
     setFlag(flag: number) {
       bytes[0x85DF + saveBlock1 - 0x02000000 + 0x1614 + (flag >> 3)] |= 1 << (flag & 7);
     },
@@ -48,9 +54,19 @@ describe('Run & Bun trainer progress', () => {
     expect(readRunAndBunProgress(input.memory).opponentTrainerIdA).toBeNull();
   });
 
-  it('bounds-checks the flag extent instead of accepting only the known bag extent', () => {
+  it('reads the saved starter choice and player gender through relocated save blocks', () => {
     const input = fixture();
-    new DataView(input.bytes.buffer).setUint32(0x1DF + 0x5D9C, 0x0203F000, true);
+    input.setRivalBranch(2, 1);
+    expect(readRunAndBunProgress(input.memory).rivalBranch).toEqual({ starterChoice: 2, playerGender: 1 });
+    input.setRivalBranch(256, 1);
+    expect(readRunAndBunProgress(input.memory).rivalBranch).toBeNull();
+    input.setRivalBranch(0, 2);
+    expect(readRunAndBunProgress(input.memory).rivalBranch).toBeNull();
+  });
+
+  it('bounds-checks the starter variable even when the defeated flags fit', () => {
+    const input = fixture();
+    new DataView(input.bytes.buffer).setUint32(0x1DF + 0x5D9C, 0x0203E880, true);
     expect(() => readRunAndBunProgress(input.memory)).toThrow('Invalid RAM range');
   });
 });

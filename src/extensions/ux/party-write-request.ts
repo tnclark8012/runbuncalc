@@ -1,19 +1,15 @@
 import {getActiveCollection} from '../core/storage';
 import type {CalculatorPartyRequest} from '../../exporter/run-and-bun/party-writer';
-import {getSnapshotHealingAvailability, getTrainerHealingAvailability} from '../trainer-sets.metadata';
+import {getSnapshotPokecenterBlockedReason} from '../trainer-sets.metadata';
 import {getTrainerNameByPokemonIndex} from '../trainer-sets';
 import type {RunAndBunProgress} from '../../exporter/run-and-bun/progress';
 
 /** Without progress, only the planned party is captured and no Poké Center restriction is evaluated. */
 export function getPartyWriteRequest(progress?: RunAndBunProgress): CalculatorPartyRequest {
   const collection = getActiveCollection();
-  let pokecenterBlockedReason: string | null = null;
-  if (progress) {
-    const healing = getTrainerHealingAvailability(getTrainerNameByPokemonIndex(nextTrainerId - 1));
-    const snapshotHealing = getSnapshotHealingAvailability(progress);
-    pokecenterBlockedReason = snapshotHealing.pokecenter === 'unavailable' ? snapshotHealing.reason
-      : healing.pokecenter === 'unavailable' ? healing.reason : null;
-  }
+  const pokecenterBlockedReason = progress
+    ? getSnapshotPokecenterBlockedReason(progress, getTrainerNameByPokemonIndex(nextTrainerId - 1))
+    : null;
   const party = Array.from(document.querySelectorAll<HTMLElement>('#team-poke-list .left-side'), element => {
     const id = element.dataset.id;
     const match = id && /^(.+?) \((.+)\)$/.exec(id);

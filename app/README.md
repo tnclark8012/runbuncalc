@@ -169,11 +169,11 @@ overwriting. A failed backup leaves the snapshot untouched. A failed/unconfirmed
 overwrite reports the backup's name instead of reporting success. Successful writes
 are reread and verified without discarding calc edits.
 
-Documented no-healing/no-Pokemon-Center gauntlets are marked in trainer metadata;
-selecting one in the calculator disables party write-back. Snapshot trainer-defeat
-flags (from the freshly read save) also block write-back when they establish an unfinished mapped gauntlet,
-even if a different trainer is selected in the calculator. This is conservative
-completion evidence, not proof of actual gauntlet entry/exit or map position.
+You can sync your planned party before a selected gauntlet if the snapshot confirms
+its first encounter is unbeaten. Write-back remains blocked during battles, when
+the selected gauntlet has started or its first encounter is unmapped, and when the
+freshly read save establishes an unfinished mapped gauntlet even if a different
+trainer is selected. Defeat flags do not prove actual gauntlet entry, exit, or location.
 
 **Pause the emulator while writing, then reload the updated snapshot before
 continuing play.** This does not change the emulator's already-running memory or
