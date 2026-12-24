@@ -296,6 +296,11 @@ export function specificMoves(moveScore: MoveScore, consideration: CPUMoveConsid
         return;
     }
 
+    if (moveScore.move.move.type === 'Ground' && !isGrounded(consideration.playerMon, consideration.field)) {
+        moveScore.never();
+        return;
+    }
+
     switch (moveName) {
         case 'Future Sight':
             moveScore.addScore(
