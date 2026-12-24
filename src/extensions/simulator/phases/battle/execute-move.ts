@@ -493,7 +493,7 @@ function getStatusAfterHit(attacker: Pokemon, defender: Pokemon, moveResult: Mov
 
 	const primaryStatus = getPrimaryStatus(moveResult.move.name);
 	if (primaryStatus) {
-		if (isTargetImmuneToMoveKind(moveResult.move.name, defender, field)) return '';
+		if (isTargetImmuneToMoveKind(moveResult.move, defender, field)) return '';
 		return canReceiveStatus(defender, primaryStatus) ? primaryStatus : '';
 	}
 
@@ -561,49 +561,66 @@ function applyBoostsFromMoveHit(attacker: Pokemon, defender: Pokemon, move: Move
 	let attackerBoosts: StatsTable = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
 	let defenderBoosts: StatsTable = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
 
-	const modifyStat = (stats: StatsTable, kind: keyof StatsTable, modifier: number) => {
-		if (defender.hasAbility('Clear Body'))
-			return;
+	const modifyAttackerStat = (kind: keyof StatsTable, modifier: number) => {
+		const amount = attacker.hasAbility('Contrary') ? -modifier :
+			attacker.hasAbility('Simple') ? modifier * 2 : modifier;
+		applyBoost(attackerBoosts, kind, amount);
+	};
 
-		applyBoost(stats, kind, modifier);
+	const modifyDefenderStat = (kind: keyof StatsTable, modifier: number) => {
+		if (modifier < 0 && defender.hasAbility('Clear Body'))
+			return;
+		applyBoost(defenderBoosts, kind, modifier);
 	};
 
 	switch(move.name) {
+		case 'Acid Armor':
+		case 'Barrier':
+		case 'Iron Defense':
+			modifyAttackerStat('def', 2);
+			break;
+		case 'Harden':
+		case 'Withdraw':
+			modifyAttackerStat('def', 1);
+			break;
+		case 'Cotton Guard':
+			modifyAttackerStat('def', 3);
+			break;
 		case 'Bulldoze':
 		case 'Icy Wind':
 		case 'Mud Shot':
 		case 'Rock Tomb':
-			modifyStat(defenderBoosts, 'spe', -1);
+			modifyDefenderStat('spe', -1);
 			break;
 		case 'Close Combat': 
-			modifyStat(attackerBoosts, 'def', -1);
-			modifyStat(attackerBoosts, 'spd', -1);
+			modifyAttackerStat('def', -1);
+			modifyAttackerStat('spd', -1);
 			break;
 		// +1 speed
 		case 'Flame Charge':
 		case 'Rapid Spin':
-			modifyStat(attackerBoosts, 'spd', 1);
+			modifyAttackerStat('spd', 1);
 			break;
 		case 'Superpower':
-			modifyStat(attackerBoosts, 'atk', -1);
-			modifyStat(attackerBoosts, 'def', -1);
+			modifyAttackerStat('atk', -1);
+			modifyAttackerStat('def', -1);
 			break;
 		case 'Dragon Dance':
-			modifyStat(attackerBoosts, 'atk', 1);
-			modifyStat(attackerBoosts, 'spe', 1);
+			modifyAttackerStat('atk', 1);
+			modifyAttackerStat('spe', 1);
 			break;
 		case 'Swords Dance':
-			modifyStat(attackerBoosts, 'atk', 2);
+			modifyAttackerStat('atk', 2);
 			break;
 		case 'Rock Smash':
-			modifyStat(defenderBoosts, 'def', -1);
+			modifyDefenderStat('def', -1);
 			break;
 	}
 
 	switch(defender.ability) {
 		case 'Rattled':
 			if (['Bug', 'Ghost', 'Dark'].includes(move.type)) {
-				modifyStat(defenderBoosts, 'spe', 1);
+				modifyDefenderStat('spe', 1);
 			}
 			break;
 	}

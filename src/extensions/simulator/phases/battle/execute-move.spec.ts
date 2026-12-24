@@ -260,6 +260,21 @@ inGen(RunAndBun, ({ gen, calculate, Pokemon, Move }) => {
         expect(executionResult.defender.boosts.def).toBe(-1);
       })
 
+      it('Iron Defense raises Defense by two stages', () => {
+        const kommoo = Pokemon('Kommo-o', { level: 54 });
+        const defender = Pokemon('Torterra', { level: 54 });
+        const result = executeMove(kommoo, defender, 'Iron Defense', new Field(), cpuRng);
+        expect(result.attacker.boosts.def).toBe(2);
+      });
+
+      it('Earthquake does not damage a Flying-type target', () => {
+        const magmortar = Pokemon('Magmortar', { level: 56 });
+        const talonflame = Pokemon('Talonflame', { level: 57 });
+        const result = executeMove(magmortar, talonflame, 'Earthquake', new Field(), cpuRng);
+        expect(result.didDamage).toBe(false);
+        expect(result.defender.curHP()).toBe(talonflame.curHP());
+      });
+
       it('Super Fang halves the target\'s current HP (#213)', () => {
         const attacker = Pokemon('Dedenne', { level: 39 });
         const defender = Pokemon('Torterra', { level: 42, curHP: 101 });
