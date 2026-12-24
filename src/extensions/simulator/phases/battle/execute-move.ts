@@ -493,7 +493,7 @@ function getStatusAfterHit(attacker: Pokemon, defender: Pokemon, moveResult: Mov
 
 	const primaryStatus = getPrimaryStatus(moveResult.move.name);
 	if (primaryStatus) {
-		if (isTargetImmuneToMoveKind(moveResult.move.name, defender, field)) return '';
+		if (isTargetImmuneToMoveKind(moveResult.move, defender, field)) return '';
 		return canReceiveStatus(defender, primaryStatus) ? primaryStatus : '';
 	}
 

@@ -291,12 +291,7 @@ export function allDamagingMoves(moveScore: MoveScore, considerations: CPUMoveCo
 export function specificMoves(moveScore: MoveScore, consideration: CPUMoveConsideration): void {
     const moveName = moveScore.move.move.name;
 
-    if (isTargetImmuneToMoveKind(moveScore.move.move.name, consideration.playerMon, consideration.field)) {
-        moveScore.never();
-        return;
-    }
-
-    if (moveScore.move.move.type === 'Ground' && !isGrounded(consideration.playerMon, consideration.field)) {
+    if (isTargetImmuneToMoveKind(moveScore.move.move, consideration.playerMon, consideration.field)) {
         moveScore.never();
         return;
     }

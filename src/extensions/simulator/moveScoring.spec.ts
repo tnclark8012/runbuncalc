@@ -59,6 +59,26 @@ Ability: Stamina
       expect(thunderWave?.getScores().some(score => score.modifier >= 0) ?? false).toBe(false);
     });
 
+    test('AI never uses Earthquake against a Flying type', () => {
+      const [magmortar] = importTeam(`
+Magmortar
+Level: 56
+- Flamethrower
+- Earthquake
+`);
+      const [talonflame] = importTeam(`
+Talonflame
+Level: 57
+- Acrobatics
+`);
+      const field = new Field();
+      const cpuResults = calculateAllMoves(gen, magmortar, talonflame, field);
+      const playerMove = toMoveResult(calculateAllMoves(gen, talonflame, magmortar, field)[0]);
+      const scores = scoreCPUMoves(cpuResults, playerMove, create1v1BattleState(talonflame, magmortar));
+
+      expect(scores.some(score => score.move.move.name === 'Earthquake')).toBe(false);
+    });
+
     test.each([
       { scratchRolls: [8, 8, 12] },
       { scratchRolls: [[3, 3, 5], [5, 5, 7]] },
