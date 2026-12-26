@@ -1,4 +1,5 @@
 import { Field, Generations, Pokemon } from '@smogon/calc';
+import { OpposingTrainer } from '../trainer-sets';
 import { getBestResult, gradeMatchup, MatchupResultCode } from './matchup-grading';
 
 const gen = Generations.get(8);
@@ -60,6 +61,18 @@ describe('gradeMatchup', () => {
 		const result = gradeMatchup(gen, pangoro, flareon(), new Field());
 		expect(result.code).not.toBe(MatchupResultCode.GetsOneHitKOd);
 		expect(result.finalState.cpu.active[0].pokemon.status).toBe('tox');
+	});
+
+	test('Carracosta loses to Maxie\'s Kommo-o after Iron Defense', () => {
+		const carracosta = new Pokemon(8, 'Carracosta', {
+			level: 47, ability: 'Solid Rock', item: 'Cheri Berry', nature: 'Modest',
+			ivs: { hp: 11, atk: 2, def: 18, spa: 16, spd: 30, spe: 0 },
+			moves: ['Protect', 'Razor Shell', 'Rock Slide', 'Aqua Jet'],
+		});
+		const kommoO = OpposingTrainer('Magma Leader Maxie Mt Chimney').find(pokemon => pokemon.name === 'Kommo-o')!;
+		const result = gradeMatchup(gen, carracosta, kommoO, new Field());
+		expect(result.playerWon).toBe(false);
+		expect(result.code).toBe(MatchupResultCode.Neutral);
 	});
 
 	test('does not count on a high roll to OHKO first (#173)', () => {

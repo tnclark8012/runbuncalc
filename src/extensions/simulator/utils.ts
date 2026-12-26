@@ -1,4 +1,4 @@
-import { Field, Pokemon, Side, StatsTable, toID } from "@smogon/calc";
+import { Field, Move, Pokemon, Side, StatsTable, toID } from "@smogon/calc";
 import { MoveName, StatID, TypeName } from "@smogon/calc/dist/data/interface";
 import { getFinalSpeed as calcGetFinalSpeed, getModifiedStat as calcGetModifiedStat } from "@smogon/calc/dist/mechanics/util";
 import { gen } from "../configuration";
@@ -196,15 +196,18 @@ export function isSoundBased(move: MoveName): boolean {
 	return ['Boomburst', 'Clanging Scales', 'Hyper Voice', 'Metal Sound', 'Parting Shot', 'Relic Song', 'Roar of Time', 'Round', 'Snarl', 'Snore', 'Uproar'].includes(move);
 }
 
-export function isTargetImmuneToMoveKind(move: MoveName, target: Pokemon, field: Field): boolean {
-	if (isPowderMove(move) && (target.hasType('Grass') || target.hasAbility('Overcoat') || target.hasItem('Safety Goggles'))) {
+export function isTargetImmuneToMoveKind(move: Move, target: Pokemon, field: Field): boolean {
+	if (isPowderMove(move.name) && (target.hasType('Grass') || target.hasAbility('Overcoat') || target.hasItem('Safety Goggles'))) {
 		return true;
 	}
 
-	if (target.hasType('Electric') && ['Thunder Wave', 'Glare'].includes(move))
+	if (move.type === 'Ground' && !isGrounded(target, field))
 		return true;
 
-	if (target.hasType('Ground') && move === 'Thunder Wave')
+	if (target.hasType('Electric') && ['Thunder Wave', 'Glare'].includes(move.name))
+		return true;
+
+	if (target.hasType('Ground') && move.name === 'Thunder Wave')
 		return true;
 
 	return false;
