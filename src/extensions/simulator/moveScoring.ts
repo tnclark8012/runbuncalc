@@ -766,6 +766,10 @@ export function hasHighCritChance(move: Move): boolean {
     ].includes(move.name);
 }
 
+export function isPlayerSelectableMove(move: Move): boolean {
+    return !['Explosion', 'Misty Explosion', 'Self-Destruct'].includes(move.name);
+}
+
 function isQualifiedForHighestDamageMove(move: Move): boolean {
     return ![
         'Explosion', 

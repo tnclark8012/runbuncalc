@@ -33,6 +33,27 @@ Blissey
     expect(moves.filter(a => a.move.move.name === 'Quick Attack')).toHaveLength(2);
   });
 
+  test('Excludes self-fainting moves', () => {
+    let [player, cpu] = importTeam(`
+Snorlax
+- Explosion
+- Self-Destruct
+- Misty Explosion
+- Body Slam
+
+Blissey
+- Tackle
+`);
+    const moves = getPlayerActionsFor1v1(player, cpu)
+      .filter(isMoveAction)
+      .map(action => action.move.move.name);
+
+    expect(moves).not.toContain('Explosion');
+    expect(moves).not.toContain('Self-Destruct');
+    expect(moves).not.toContain('Misty Explosion');
+    expect(moves).toContain('Body Slam');
+  });
+
   describe('Mega evolution', () => {
     test(`Considers mega evolving`, () => {
       let [Lopunny, Aerodactyl] = importTeam(`
