@@ -190,6 +190,15 @@ describe('trainer healing availability', () => {
     expect(getTrainerMetadata('Team Aqua Grunt Seafloor Cavern #3')?.fieldState?.cpuSide?.isAuroraVeil).toBe(true);
   });
 
+  it('forces rain for trainers in the Route 120 rain section', () => {
+    for (const trainer of ['Bird Keeper Colin', 'Ranger Lorenzo', 'Ruin Maniac Chip', 'Ninja Boy Riley'] as TrainerNames[]) {
+      expect(getTrainerMetadata(trainer)?.fieldState?.weather).toBe('Rain');
+    }
+    expect(getTrainerMetadata('Leader Winona')?.fieldState?.weather).toBeUndefined();
+    expect(getTrainerMetadata('Bug Maniac Jeffrey')?.fieldState?.weather).toBeUndefined();
+    expect(getTrainerMetadata('Cool Trainer Tammy & Cale')?.fieldState?.weather).toBeUndefined();
+  });
+
   it('limits the Space Center consecutive segment to grunts 5 through 7', () => {
     const start = getTrainerIndexByTrainerName('Team Magma Grunt Space Center #5');
     const end = getTrainerIndexByTrainerName('Team Magma Grunt Space Center #7');

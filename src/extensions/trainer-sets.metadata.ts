@@ -167,6 +167,9 @@ function initializeTrainerMetadata() {
   createFieldForTrainers({ weather: 'Sand'}, 'Picnicker Irene', 'Camper Drew');
   createFieldForTrainers({ weather: 'Rain'}, 'Bug Maniac Taylor', 'Parasol Lady Koko');
   createFieldForTrainers({ weather: 'Rain', terrain: 'Electric' }, 'Trainer Rival Bridge Sceptile', 'Ninja Boy Gren');
+  // Route 120 (South) rain section; Bug Maniac Jeffrey stands past the rain boundary.
+  createFieldForTrainers({ weather: 'Rain' }, 'Bird Keeper Colin', 'Ranger Lorenzo');
+  createFieldForTrainers({ weather: 'Rain' }, 'Ruin Maniac Chip', 'Ninja Boy Riley');
   createFieldForTrainers({ cpuSide: { isTailwind: true, isAuroraVeil: false, isLightScreen: false, isReflect: false, isSR: false, spikes: 0 } }, 'Team Aqua Grunt Mt Pyre #3', 'Aqua Leader Archie Mt Pyre');
   createFieldForTrainers({ cpuSide: { isTailwind: false, isAuroraVeil: true, isLightScreen: false, isReflect: false, isSR: false, spikes: 0 } }, 'Team Aqua Grunt Seafloor Cavern #1', 'Aqua Admin ShellySeafloorCavern');
 
