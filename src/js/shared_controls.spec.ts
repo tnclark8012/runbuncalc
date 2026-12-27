@@ -2,6 +2,50 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { toID } from '@smogon/calc';
+import { TrainerSets } from '../extensions/trainer-sets.data';
+
+describe('Trainer navigation', () => {
+  it('advances from Ranger Lorenzo to Jeffrey and preserves all three Vivillon forms', () => {
+    const bindings = {
+      keyup: jest.fn(),
+      keydown: jest.fn(),
+      change: jest.fn(),
+      bind: jest.fn(),
+      on: jest.fn(),
+      ready: jest.fn(),
+      click: jest.fn(),
+      val: jest.fn(),
+      text: jest.fn(),
+    };
+    const context = {
+      $: () => bindings,
+      document: { getElementById: () => ({ textContent: '' }) },
+      window: { CURRENT_TRAINER: 'Ranger Lorenzo' },
+      localStorage: { setItem: jest.fn() },
+      interact: Object.assign(() => ({ draggable: jest.fn() }), {
+        modifiers: { restrictRect: jest.fn() },
+      }),
+    };
+    const party = runInNewContext(
+      readFileSync(join(__dirname, 'data/sets/gen8.js'), 'utf8') +
+      readFileSync(join(__dirname, 'shared_controls.js'), 'utf8') +
+      '\ntoggleDoubles = function () {}; nextTrainerId = 789; nextTrainer();' +
+      '\nObject.entries(SETDEX_SS).filter(([, sets]) => sets["Bug Maniac Jeffrey"])' +
+      '.map(([species, sets]) => [species, sets["Bug Maniac Jeffrey"]]);',
+      context
+    );
+
+    expect(context.window.CURRENT_TRAINER).toBe('Bug Maniac Jeffrey');
+    expect(bindings.val).toHaveBeenCalledWith('Vivillon (Bug Maniac Jeffrey)');
+
+    expect(party).toEqual(
+      (['Vivillon', 'Vivillon-Fancy', 'Vivillon-Pokeball'] as const).map(species => [
+        species,
+        TrainerSets[species]['Bug Maniac Jeffrey'],
+      ])
+    );
+  });
+});
 
 describe('Dex entry links', () => {
   const bindings = {
