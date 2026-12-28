@@ -77,12 +77,13 @@ export class BattleSimulator {
 		
 		let outcome = this.lastTurn;
 		let battleState = outcome.endOfTurnState;
-		let firstMover = outcome.actions[0]?.attacker;
+		// If both faint, the CPU wins when its move was the last one (e.g. Explosion after surviving the player's hit).
+		let lastMover = outcome.actions.at(-1)?.attacker;
 
 		return {
 			turnOutcomes: this.turns,
 			winner: outcome.endOfTurnState.cpu.active[0].pokemon.curHP() > outcome.endOfTurnState.player.active[0].pokemon.curHP() || 
-			(firstMover === battleState.cpu.active[0].pokemon && battleState.cpu.active[0].pokemon.curHP() == 0 && battleState.player.active[0].pokemon.curHP() == 0) ? battleState.cpu.active[0].pokemon : battleState.player.active[0].pokemon
+			(lastMover?.equals(battleState.cpu.active[0].pokemon) && battleState.cpu.active[0].pokemon.curHP() == 0 && battleState.player.active[0].pokemon.curHP() == 0) ? battleState.cpu.active[0].pokemon : battleState.player.active[0].pokemon
 		}
 	}
 

@@ -157,6 +157,33 @@ describe('gradeMatchup', () => {
 			expect(getBestResult([carracostaResult, torterraResult])).toBe(torterraResult);
 		});
 	});
+
+	describe('Explosion (#230)', () => {
+		const lickilicky = () => OpposingTrainer('Ninja Boy Keigo').find(pokemon => pokemon.name === 'Lickilicky')!;
+		const rain = () => new Field({ weather: 'Rain' });
+
+		test('fainting to the CPU\'s switch-in Explosion is getting OHKOd', () => {
+			const castform = new Pokemon(8, 'Castform', {
+				level: 25, ability: 'Forecast', item: 'Life Orb', nature: 'Careful',
+				ivs: { hp: 31, atk: 22, def: 31, spa: 24, spd: 8, spe: 31 },
+				moves: ['Powder Snow', 'Water Gun', 'Headbutt', 'Weather Ball'],
+			});
+			const result = gradeMatchup(gen, castform, lickilicky(), rain());
+			expect(result.playerWon).toBe(false);
+			expect(result.code).toBe(MatchupResultCode.GetsOneHitKOd);
+		});
+
+		test('the CPU exploding after surviving the player\'s hit is not a player win', () => {
+			const gorebyss = new Pokemon(8, 'Gorebyss', {
+				level: 73, ability: 'Swift Swim', nature: 'Bashful',
+				ivs: { hp: 15, atk: 1, def: 18, spa: 27, spd: 13, spe: 23 },
+				moves: ['Surf', 'Psychic', 'Flip Turn', 'Draining Kiss'],
+			});
+			const result = gradeMatchup(gen, gorebyss, lickilicky(), rain());
+			expect(result.playerWon).toBe(false);
+			expect(result.code).toBe(MatchupResultCode.Neutral);
+		});
+	});
 });
 
 describe('getBestResult', () => {
