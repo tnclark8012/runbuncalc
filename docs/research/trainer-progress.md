@@ -6,9 +6,9 @@ Research date: 2026-12-09. Scope: the existing calculator, supplied **Trainer Ba
 
 **Defeated flags are ROM-traced and independently corroborated by the controlled Lass Janice victory pair: exactly game trainer ID 605 changes from undefeated to defeated.** The documented-route resolver selects Janice before and Dawson after that victory. Both original snapshots select Joey, not Calvin: Calvin's actual defeated flag is already set in both. No workaround or name-based rematch substitution was added to force the original Calvin expectation. [B1, F1, F2]
 
-The bundled mapping covers **345 of 362 calculator entries**: 290 single-record entries, 46 documented pairs, and nine rival-team variants with two character-specific records each (400 distinct game IDs). Route resolution now passes Cycling Road and reaches the unmapped Kindler Jace in Lavaridge if all earlier applicable stages are complete. A `resolved` result explicitly means `basis: 'documented-main-route-order'`, **not mechanically unavoidable story gating**. It never skips an unmapped earlier stage, resolves a partially beaten combined pair, or guesses an alternative branch. [B1, D1, R7, R10]
+The bundled mapping covers **355 of 362 calculator entries**: 300 single-record entries, 46 documented pairs, and nine rival-team variants with two character-specific records each (410 distinct game IDs). Route resolution now passes Cycling Road and Lavaridge and reaches the unmapped **Aqua Leader Archie Mt Pyre** if all earlier applicable stages are complete. A `resolved` result explicitly means `basis: 'documented-main-route-order'`, **not mechanically unavoidable story gating**. It never skips an unmapped earlier stage, resolves a partially beaten combined pair, or guesses an alternative branch. [B1, D1, R7, R10, F3]
 
-All twelve documented gauntlet ranges have explicit planning restrictions, including nested Mt Pyre membership. Eleven have completely mapped members; the Lavaridge Gerald–Axle group does not. A conservative snapshot blocker recognizes only a nonempty defeated prefix followed entirely by unbeaten members of a completely mapped group. It reports `gauntlet: 'unfinished'`, not current physical membership, and never enables healing. **Actual outside-battle gauntlet entry/exit remains unknown.** Neither a selected trainer nor the earliest unbeaten trainer proves where the player is physically trapped. [R7, D1]
+All twelve documented gauntlet ranges have explicit planning restrictions, including nested Mt Pyre membership. All twelve now have completely mapped members. A conservative snapshot blocker recognizes only a nonempty defeated prefix followed entirely by unbeaten members of a completely mapped group. It reports `gauntlet: 'unfinished'`, not current physical membership, and never enables healing. **Actual outside-battle gauntlet entry/exit remains unknown.** Neither a selected trainer nor the earliest unbeaten trainer proves where the player is physically trapped. [R7, D1]
 
 The supplied ROM's SHA-256 was checked before disassembly and exactly matches bundled `REFERENCE_ROM_SHA256`: `68ec5b0c02e6def8da8dc2b1857b269505418803d44cc2b816fb7471587bf89d`. ROM access removed the initial missing-accessor blocker; no ROM is required at runtime. The public author repositories do not contain the needed game source, but are no longer the sole evidence route. [B1, R1, P1, P2]
 
@@ -240,7 +240,42 @@ For combined calculator keys containing `&`, a mapping is retained only when the
 | 70 | Triathlete Jacob | 351 | `0x0822485C` |
 | 71 | Triathlete Jasmine | 359 | `0x082248EC` |
 
-The remaining unambiguous single/pair mappings are bundled in [R10], including gauntlet members beyond Lavaridge, but **mapping coverage is not route-resolution coverage**. Seventeen calculator entries remain unmapped, including several Lavaridge trainers, late story bosses and Champion Wallace. No name-only match, rematch aggregation, guessed form conversion or branch skip fills those gaps. [B1, R7, R10]
+The remaining unambiguous single/pair mappings are bundled in [R10], including gauntlet members beyond Lavaridge, but **mapping coverage is not route-resolution coverage**. Seven calculator entries remain unmapped; see [Lavaridge and later mappings](#lavaridge-and-later-mappings). No name-only match, rematch aggregation or branch skip fills those gaps; a form-name difference is accepted only when levels, held items and every move still match a single ROM record. [B1, R7, R10]
+
+### Lavaridge and later mappings
+
+The earlier matcher rejected the eight Lavaridge entries only because their trainer-battle commands carry a **nonzero local-ID operand** (1–5), which its script filter required to be zero. Their complete ordered rosters — species, level, held item and all four moves — match exactly one ROM record each, and the ROM record names match the calculator names. Ninja Boy Gren and Bug Maniac Jeffrey failed on form naming only (the ROM species field holds base `Greninja` / `Vivillon` where the calculator uses `Greninja-Ash`, `Vivillon-Fancy` and `Vivillon-Pokeball`); their levels, items and moves are a unique exact match. [B1, R5]
+
+The **Beat Brian and Casey** snapshot independently corroborates all ten: every listed flag is unset in `after-expert-nancy.jg0` and set in the later snapshot, and Brian and Casey's own flag 286 is set. The pair is not controlled (many other flags also changed), so this is corroboration of plausibility rather than a single-victory proof; the mapping itself rests on the unique full-roster match. [B1, F3]
+
+| Calculator order | Exact calculator key | Game ID | Trainer-battle command (type, local ID) |
+| ---: | --- | ---: | --- |
+| 146 | Kindler Jace | 204 | `0x082344DB` (2, 1) |
+| 147 | Kindler Cole | 201 | `0x0823443F` (2, 2) |
+| 148 | Cool Trainer Gerald | 648 | `0x082344C0` (2, 3) |
+| 149 | Kindler Keegan | 205 | `0x0823448A` (2, 2) |
+| 150 | Kindler Axle | 203 | `0x0823446F` (2, 4) |
+| 151 | Kindler Jeff | 202 | `0x082344F6` (2, 3) |
+| 152 | Battle Girl Danielle | 650 | `0x082344A5` (2, 5) |
+| 153 | Hiker Eli | 501 | `0x08234511` (2, 4) |
+| 188 | Ninja Boy Gren | 651 | `0x0822A138` (0, 0) |
+| 203 | Bug Maniac Jeffrey | 226 | `0x0822AF84` (2, 0) |
+
+With these mappings the Brian and Casey snapshot resolves to **Bird Keeper Josue & Andres** (738, 737), whose flags are both unset; every earlier applicable stage is complete.
+
+Still unmapped, in calculator order:
+
+| Calculator order | Exact calculator key | Candidate | Blocker |
+| ---: | --- | --- | --- |
+| 235 | Aqua Leader Archie Mt Pyre | 859 | Unique level/move/item match, but no `trainerbattle` (`0x5C`) command references it; the battle is started by another script mechanism that has not been traced. |
+| 236 | Trainer Chelle Mt Pyre | 860 | Same as Archie Mt Pyre. |
+| 284 | Trainer Steven Space Center | 863 | Same; likely a scripted multi battle. |
+| 298 | Aqua Leader Archie Seafloor Cavern | none | No ROM record matches the calculator's levels and moves. |
+| 331 | Triathlete Darren | 540 | Unique match with `trainerbattle` at `0x0826D641`, except form naming (`Pikachu-World`). Not yet corroborated by a snapshot. |
+| 351 | Expert Timothy | 307 | Unique match with `trainerbattle` at `0x08227FAE`; only Mega conversion differs. Not yet corroborated by a snapshot. |
+| 361 | Champion Wallace | 335 | Unique match with `trainerbattle` at `0x0825F30A`, except `Kyogre-Primal` (Blue Orb) form naming. Not yet corroborated by a snapshot. |
+
+Mapping Darren, Timothy or Wallace would not change any current resolution because the resolver stops at Archie Mt Pyre first.
 
 ### Rival branch and the post-Nancy snapshot
 
@@ -252,7 +287,7 @@ The Cycling Road, Bridge and Lilycove scripts read the saved starter variable `0
 | Bridge | 534 / 525 | 537 / 528 | 531 / 522 | `0x08229D3D` / `0x08229DBC` |
 | Lilycove | 665 / 662 | 666 / 663 | 664 / 661 | `0x082175BA` / `0x082175EA` |
 
-`after-expert-nancy.jg0` has starter choice `0`, character `0`, and defeated flags set for Cycling Road Blaziken `533` and Nancy `472`. The earlier applicable encounters are complete and Tyra and Ivy's flag `679` is unset, making **Sr. And Jr. Tyra And Ivy** the next documented-route encounter. The two later rival stages are mapped but remain beyond the first unmapped Lavaridge encounter.
+`after-expert-nancy.jg0` has starter choice `0`, character `0`, and defeated flags set for Cycling Road Blaziken `533` and Nancy `472`. The earlier applicable encounters are complete and Tyra and Ivy's flag `679` is unset, making **Sr. And Jr. Tyra And Ivy** the next documented-route encounter. The two later rival stages are mapped; the Bridge stage is now reachable by route resolution because Lavaridge is mapped.
 
 ## 4. Actual documented no-healing / no-PokéCenter boundaries
 
@@ -293,7 +328,7 @@ The implemented blocker is narrower than actual entry/location detection: for a 
 | Winstrates | 292, 299, 606, 312 |
 | Steve–Hector | 143, 629, 628, 183, 427, 752, 513 |
 | Julio–Diana | 566, 216, 474 |
-| Gerald–Axle | **Unmapped; snapshot detection unknown** |
+| Gerald–Axle | 648, 205, 203 |
 | Kayla–Mt Pyre #2 | 247, 31, 857, 858 |
 | Mt Pyre #1–#2, nested | 857, 858 |
 | Tate–Liza | 861, 862 |
@@ -369,7 +404,7 @@ type NextRequiredCalculatorTrainer =
   | { status: 'unknown'; reason: string };
 ```
 
-`TrainerMetadata.progress` exposes `{ gameTrainerId, gameTrainerIds: readonly number[], mainRouteOrder }` for the 336 mapped encounters. The singular ID is the primary/first party's ROM record; every ID in the plural array is required for completed combined encounters. The resolver's `trainerIndex` and metadata `mainRouteOrder` are **ordinal calculator trainer indices**. Legacy `selectTrainer(value)` instead expects a **Pokemon-set index**: derive the minimum entry in `PokemonIndexToTrainerMap` whose trimmed name matches `trainerName`. Do not pass `trainerIndex` directly. Skip legacy selection when that trainer already matches, because its same-trainer early return follows clearing the opponent list. [R4, R7, R10; integration behavior supplied by coordinating session]
+`TrainerMetadata.progress` exposes `{ gameTrainerId, gameTrainerIds: readonly number[], mainRouteOrder }` for the 346 mapped encounters. The singular ID is the primary/first party's ROM record; every ID in the plural array is required for completed combined encounters. The resolver's `trainerIndex` and metadata `mainRouteOrder` are **ordinal calculator trainer indices**. Legacy `selectTrainer(value)` instead expects a **Pokemon-set index**: derive the minimum entry in `PokemonIndexToTrainerMap` whose trimmed name matches `trainerName`. Do not pass `trainerIndex` directly. Skip legacy selection when that trainer already matches, because its same-trainer early return follows clearing the opponent list. [R4, R7, R10; integration behavior supplied by coordinating session]
 
 An unset ordinary flag means undefeated, not mechanically required. The `resolved` branch is authorized only for the documented-route semantics identified by its basis literal. No `complete` result is claimed, because some later encounters still have no verified mapping. [B1, R7, R10]
 
@@ -389,13 +424,14 @@ The actual exported functions were additionally run read-only against **all four
 
 Local checks used Python 3 (`py -3`, because `python` selects Python 2 here), `gzip.decompress`, little-endian `struct.unpack_from` and installed Capstone 5.0.7, reading fixture paths provided in the assignment. The initial probes wrote no scratch files; later investigation/fixture-check scripts were created within the checkout and removed after validation. No decompressed fixture copies or ROM copies were written. Public source was fetched read-only; no fixture/ROM bytes were sent with requests. Trainer graph references were resolved before comparing IDs, avoiding the `{187}`/318 indexing trap. All runtime implementation is ordinary TypeScript plus small static ID/name metadata, not disassembled instructions. [B1, F1]
 
-Remaining progression work needs verified mappings and applicable branch predicates for the 17 unmatched calculator entries, starting with Kindler Jace. Mapping a later trainer does not authorize jumping an earlier gap. Actual overworld healing permission still needs **gauntlet-specific entry, abort/blackout and exit paths**. The conservative historical-prefix blocker does not supply those facts. The Lavaridge Gerald–Axle group retains static metadata but no snapshot evidence until its actual parties/scripts are mapped. Controlled snapshots around those transitions would corroborate a trace.
+Remaining progression work needs verified mappings for the seven unmatched calculator entries, starting with Aqua Leader Archie Mt Pyre, whose battle is not started by an ordinary `trainerbattle` command. Mapping a later trainer does not authorize jumping an earlier gap. Actual overworld healing permission still needs **gauntlet-specific entry, abort/blackout and exit paths**. The conservative historical-prefix blocker does not supply those facts. Controlled snapshots around those transitions would corroborate a trace.
 
 ## Sources
 
 - **[D1]** User-supplied **Trainer Battles.txt**, 3,171 lines, attachment ending `Trainer Battles.txt` supplied in this research assignment. All line references are 1-based. Primary source for the battle-order/team annotations and explicit gauntlet statements; it does not contain save-memory offsets or trainer numeric constants.
 - **[F1]** Private local fixture observations, `.jg0` outside battle and `.jg2` Joey encounter, supplied in this assignment. No public links or fixture copies are included.
 - **[F2]** Private local controlled **BeforeLassJanice.jg0 / AfterLassJanice.jg1** victory pair supplied subsequently in this assignment. Re-read locally using the actual exported reader/resolver; no fixture copies or identifying player records are included.
+- **[F3]** Private local **Beat Brian and Casey.jg0** outside-battle snapshot (starter choice 0, character 0, 237 defeated trainer flags), compared against the earlier `after-expert-nancy.jg0`. Not a controlled single-victory pair; no fixture copies are included.
 - **[B1]** User-supplied matching-version reference ROM, SHA-256 `68ec5b0c02e6def8da8dc2b1857b269505418803d44cc2b816fb7471587bf89d`, verified locally against bundled `REFERENCE_ROM_SHA256` before disassembly. Primary-source trace citations are the virtual addresses in sections 2 and 3. No executable instructions, binary assets or ROM file are attached or committed.
 - **[R1]** [Decoder README](../../src/exporter/run-and-bun/README.md) and [previous ROM-traced decoder research, commit 0b1647a](https://github.com/tnclark8012/runbuncalc/blob/0b1647a9a978d6aa20008ec38c2a91a14e6a4647/docs/research/run-and-bun-decoder.md), especially sections 3 and 10; known representation/layout differences and undecoded progress boundary.
 - **[R2]** [Current decoder](../../src/exporter/run-and-bun/decoder.ts). Read during concurrent parent work; exact line numbers may change.
@@ -406,7 +442,7 @@ Remaining progression work needs verified mappings and applicable branch predica
 - **[R7]** [Existing trainer metadata](../../src/extensions/trainer-sets.metadata.ts); introduced by [a22c4e9](https://github.com/tnclark8012/runbuncalc/commit/a22c4e9b5d9dfcf763b8ada26d5d88dde6438c35).
 - **[R8]** [Snapshot types](../../src/exporter/run-and-bun/types.ts). Read during concurrent parent work.
 - **[R9]** [Standalone progress reader](../../src/exporter/run-and-bun/progress.ts) and [synthetic tests](../../src/exporter/run-and-bun/progress.spec.ts).
-- **[R10]** [Verified trainer ID metadata](../../src/extensions/trainer-progress.data.ts), 345 calculator entries / 400 distinct ROM trainer IDs; based on ordered roster matches and battle scripts, with unsupported entries deliberately absent.
+- **[R10]** [Verified trainer ID metadata](../../src/extensions/trainer-progress.data.ts), 355 calculator entries / 410 distinct ROM trainer IDs; based on ordered roster matches and battle scripts, with unsupported entries deliberately absent.
 - **[R11]** Existing [decoder species/item data](../../src/exporter/run-and-bun/data.ts) and [Mega-form conversion](../../src/exporter/run-and-bun/box-export.ts), which uses the installed calculator's `MEGA_STONES` mapping. The same item-plus-base-species conversion was used only during local metadata matching, not added as runtime ROM logic.
 - **[P1]** [Game author's public dex tree, ec19ad0](https://github.com/dekzeh/runandbundex/tree/ec19ad0b0363cbab39657a116ddf9b6c7f18f3ab): abilities, locations/wild encounters, moves and species; no trainer scripts or save structs in the examined tree.
 - **[P2]** [Game author's calculator](https://github.com/dekzeh/calc), README and source tree examined 2026-12-09; this is calculator code, not a published game decompilation.

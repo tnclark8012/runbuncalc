@@ -112,14 +112,18 @@ describe('trainer healing availability', () => {
       });
     });
 
-    it('advances past Expert Nancy but does not skip the unmapped Lavaridge section', () => {
-      const facts = progress(Array.from({ length: 864 }, (_, id) => id).filter(id => id !== 679), { starterChoice: 0, playerGender: 0 });
+    it('advances past Expert Nancy and the Lavaridge section up to the next unmapped encounter', () => {
+      const facts = progress(Array.from({ length: 864 }, (_, id) => id).filter(id => id !== 679 && id !== 204), { starterChoice: 0, playerGender: 0 });
       expect(resolveNextRequiredCalculatorTrainer(facts)).toMatchObject({
         status: 'resolved', trainerName: 'Sr. And Jr. Tyra And Ivy', gameTrainerId: 679,
       });
       facts.defeatedTrainerIds.push(679);
       expect(resolveNextRequiredCalculatorTrainer(facts)).toMatchObject({
-        status: 'unknown', reason: expect.stringContaining('Kindler Jace'),
+        status: 'resolved', trainerName: 'Kindler Jace', gameTrainerId: 204,
+      });
+      facts.defeatedTrainerIds.push(204);
+      expect(resolveNextRequiredCalculatorTrainer(facts)).toMatchObject({
+        status: 'unknown', reason: expect.stringContaining('Aqua Leader Archie Mt Pyre'),
       });
     });
 
