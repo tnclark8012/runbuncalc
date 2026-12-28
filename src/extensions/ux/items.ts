@@ -13,7 +13,7 @@ export function getPlayerAccessibleItems(): string[] {
   return [
     // Type-boosting items
     "Silk Scarf",
-    "Nevermelt Ice",
+    "Never-Melt Ice",
     "Soft Sand",
     "Black Glasses",
     "Poison Barb",

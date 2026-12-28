@@ -605,7 +605,9 @@ describe('Run & Bun John GBA decoder', () => {
       snapshot.player.itemTotals = [];
       expect(snapshotOwnedItems(snapshot, ['Leftovers'])).toEqual([]);
       saveActiveCollectionName('Manual');
-      expect(getPlayerAccessibleItems()).toContain('Choice Scarf');
+      const manualItems = getPlayerAccessibleItems();
+      expect(manualItems).toEqual(expect.arrayContaining(['Choice Scarf', 'Never-Melt Ice']));
+      expect(manualItems).not.toContain('Nevermelt Ice');
     } finally {
       Reflect.deleteProperty(globalThis, 'localStorage');
     }

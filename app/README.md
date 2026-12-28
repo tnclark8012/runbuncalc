@@ -59,6 +59,14 @@ directory. Open the native project in Android Studio with
 `npm --prefix app run dev` first builds the calculator, then watches app assets;
 it does not watch calculator source, serve a website, or update the installed APK.
 
+On Windows, run **Deploy Android to emulator** from the Copilot app's repository
+scripts to build and install your current checkout on `RunBunCalc_API37_Play`.
+Use the build prerequisites above and put the Android CLI (`android.exe`) on
+`PATH`. The script starts the AVD if needed, keeps existing app data, and opens
+RnB Calc if Android is unlocked. To use a different existing AVD, run
+`powershell.exe -NoProfile -File .\app\scripts\deploy-android-emulator.ps1 -Avd <name>`
+from the repository root.
+
 Gradle resolves Robolectric's instrumented API 37 runtime and copies it to
 `android/app/build/robolectric-sdk` before unit tests. Tests use that local directory
 in offline mode instead of downloading from Maven Central during test startup.
