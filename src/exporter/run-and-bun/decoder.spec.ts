@@ -10,6 +10,9 @@ import { REFERENCE_ROM_SHA256 } from './tables';
 import {writePartyToMemory, writePartyToSnapshot} from './party-writer';
 import type {PartyWriteRequest} from './party-writer';
 import {POKECENTER_NICKNAME_OVERRIDE} from './pokecenter-nicknames';
+import {ITEMS} from './data';
+import {snapshotOwnedItems} from './owned-items';
+import {getAllAvailableItems, getPlayerAccessibleItems} from '../../extensions/ux/items';
 
 const SB1 = 0x02025000;
 const SB2 = 0x02024000;
@@ -549,17 +552,65 @@ describe('Run & Bun John GBA decoder', () => {
     },
   );
 
-  it('adds each mega form to the box holding its mega stone, without adding it to the party', () => {
+  it('imports only mega forms with stones in the bag or held by owned Pokemon', () => {
     const f = fixture();
-    const snapshot = decodeRunAndBunMemory(f.bytes);
+    const stoneX = ITEMS.indexOf('Charizardite X') + 1;
+    const stoneY = ITEMS.indexOf('Charizardite Y') + 1;
+    let snapshot = decodeRunAndBunMemory(f.bytes);
     snapshot.player.party[0].species = { id: 6, name: 'Charizard' };
-    const data = Object.values(snapshotToBoxExport(snapshot).collection)[0];
+    let data = Object.values(snapshotToBoxExport(snapshot).collection)[0];
+    expect(data.customSets['Charizard-Mega-X']).toBeUndefined();
+    expect(data.customSets['Charizard-Mega-Y']).toBeUndefined();
+
+    f.u16(SB1 + 0xC8C, stoneX);
+    f.u16(SB1 + 0xC8C + 2, 1 ^ QUANTITY_KEY);
+    snapshot = decodeRunAndBunMemory(f.bytes);
+    snapshot.player.party[0].species = { id: 6, name: 'Charizard' };
+    data = Object.values(snapshotToBoxExport(snapshot).collection)[0];
+    expect(data.customSets['Charizard-Mega-X']).toBeDefined();
+    expect(data.customSets['Charizard-Mega-Y']).toBeUndefined();
+
+    f.writePokemon(BOX, 23, false, 1, 0, [1], stoneY);
+    snapshot = decodeRunAndBunMemory(f.bytes);
+    snapshot.player.party[0].species = { id: 6, name: 'Charizard' };
+    data = Object.values(snapshotToBoxExport(snapshot).collection)[0];
     const base = data.customSets.Charizard.Test;
     expect(data.customSets['Charizard-Mega-X'].Test).toEqual({ ...base, ability: 'Tough Claws', item: 'Charizardite X' });
     expect(data.customSets['Charizard-Mega-Y'].Test).toEqual({ ...base, ability: 'Drought', item: 'Charizardite Y' });
     expect(data.customSets.Bulbasaur).toBeDefined();
     expect(Object.keys(data.customSets)).toHaveLength(4);
     expect(data.party).toEqual(['Charizard (Test)']);
+  });
+
+  it('filters player item options using the synced inventory and restores defaults for unsynced collections', () => {
+    const f = fixture();
+    const leftovers = ITEMS.indexOf('Leftovers') + 1;
+    const stone = ITEMS.indexOf('Charizardite Y') + 1;
+    f.u16(SB1 + 0xA8C, leftovers);
+    f.u16(SB1 + 0xA8C + 2, 2 ^ QUANTITY_KEY);
+    f.writePokemon(BOX, 23, false, 1, 0, [1], stone);
+    const snapshot = decodeRunAndBunMemory(f.bytes);
+    const values = new Map<string, string>();
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    } });
+    try {
+      saveSetCollection({Synced: {customSets: {}, party: [], gameStateSnapshot: snapshot}, Manual: {customSets: {}, party: []}});
+      saveActiveCollectionName('Synced');
+      expect(getPlayerAccessibleItems()).toEqual(snapshotOwnedItems(snapshot, getAllAvailableItems()));
+      expect(getPlayerAccessibleItems()).toEqual(expect.arrayContaining(['Leftovers', 'Charizardite Y']));
+      expect(getPlayerAccessibleItems()).not.toContain('Charizardite X');
+      expect(snapshotOwnedItems(snapshot, ['leftovers', 'LEFTOVERS', 'Choice Scarf'])).toEqual(['leftovers', 'LEFTOVERS']);
+      snapshot.player.itemTotals = [];
+      expect(snapshotOwnedItems(snapshot, ['Leftovers'])).toEqual([]);
+      saveActiveCollectionName('Manual');
+      const manualItems = getPlayerAccessibleItems();
+      expect(manualItems).toEqual(expect.arrayContaining(['Choice Scarf', 'Never-Melt Ice']));
+      expect(manualItems).not.toContain('Nevermelt Ice');
+    } finally {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
   });
 
   it('distinguishes As One variants for the calculator while preserving raw game names', () => {

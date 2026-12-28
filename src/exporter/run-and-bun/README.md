@@ -31,7 +31,8 @@ reserved object keys receive a suffix and warning. Party order and original
 box/slot locations are preserved in snapshot metadata. Eggs/bad eggs remain in the snapshot
 but are omitted from calculator sets with explicit export warnings.
 
-Each Pokemon that can mega evolve also gets a box set for every mega form (for
+Each Pokemon that can mega evolve also gets a box set for each mega form whose
+stone is owned in the bag or held by a Pokemon (for
 example `Charizard-Mega-X` and `Charizard-Mega-Y`) under the same set name, with
 the same level, nature, IVs/EVs and moves, the mega form's ability, and the
 matching mega stone held. Mega sets are never added to the party and have no
@@ -61,8 +62,12 @@ separately. `null` move/item means an explicit empty ID (or the documented
 last-move sentinel, retained in `lastUsedMoveRaw`). Opponent maximum PP is `null`
 because observed trainer PP is not reliably described by stored PP Ups.
 
-The calculator currently consumes conventional sets/party only. HP, PP, bag,
-and battle details are retained in `gameStateSnapshot` for future integration,
+For snapshot-backed collections, the player's held-item options are limited to
+items in the snapshot's bag or held by party or boxed Pokemon. Quantities are not
+enforced while planning; syncing again refreshes the available items. Collections
+without snapshot metadata retain their usual item options.
+
+HP, PP, and battle details are retained in `gameStateSnapshot` for future integration,
 not applied to the calculator or simulator. Editing sets does not rewrite the
 original snapshot metadata. Import validates the calculator collection shape;
 retained snapshot metadata is not validated as simulator input.

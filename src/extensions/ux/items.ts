@@ -1,15 +1,19 @@
 import { ITEMS } from "@smogon/calc";
 import { gen } from "../configuration";
+import { getActiveCollection } from "../core/storage";
+import { snapshotOwnedItems } from "../../exporter/run-and-bun/owned-items";
 
 export function getAllAvailableItems(): string[] {
   return ITEMS[gen.num];
 }
 
 export function getPlayerAccessibleItems(): string[] {
+  const owned = snapshotOwnedItems(getActiveCollection().gameStateSnapshot, getAllAvailableItems());
+  if (owned) return owned;
   return [
     // Type-boosting items
     "Silk Scarf",
-    "Nevermelt Ice",
+    "Never-Melt Ice",
     "Soft Sand",
     "Black Glasses",
     "Poison Barb",

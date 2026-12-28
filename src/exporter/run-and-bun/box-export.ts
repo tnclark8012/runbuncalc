@@ -1,6 +1,7 @@
 import { Generations, MEGA_STONES, toID } from '@smogon/calc';
 import type { IVRecord, SetCollectionData } from '../../extensions/core/storage.contracts';
 import type { GameStateSnapshot, SnapshotPokemon, Stats } from './types';
+import { snapshotOwnedItemIds } from './owned-items';
 
 const POKEMON_BOX_CAPACITY = 30;
 
@@ -32,6 +33,7 @@ export function snapshotToBoxExport(snapshot: GameStateSnapshot, collectionName 
     customSets: {}, party: [], gameStateSnapshot: snapshot,
   };
   const warnings: string[] = [];
+  const ownedItems = snapshotOwnedItemIds(snapshot)!;
   const identities: SnapshotBoxExport['identities'] = {};
   const boxes = snapshot.player.boxes;
   const finalBox = boxes[boxes.length - 1];
@@ -103,6 +105,7 @@ export function snapshotToBoxExport(snapshot: GameStateSnapshot, collectionName 
     sets[setName] = set;
     identities[`${species} (${setName})`] = pokemon.identity;
     for (const { megaSpecies, megaStone } of megaFormsOf(species)) {
+      if (!ownedItems.has(toID(megaStone))) continue;
       const mega = generation.species.get(toID(megaSpecies));
       const stone = generation.items.get(toID(megaStone));
       if (!mega || !stone) continue;

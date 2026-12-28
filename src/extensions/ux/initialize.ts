@@ -55,6 +55,7 @@ function initializeCollectionSelection() {
 				party: []
 			};
       saveSetCollection(collection);
+      refreshPlayerPokedex();
     }
   });
 }

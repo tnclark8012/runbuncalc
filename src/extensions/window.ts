@@ -2,7 +2,7 @@ import { getTrainerMetadata } from "./trainer-sets.metadata";
 import type { TrainerNames } from "./trainer-sets.data";
 import type { FieldState } from "./ux/store/fieldSlice";
 export * from './ux/update-color-codes';
-export { importBoxJson } from './ux/party';
+export { importBoxJson, refreshPlayerItemOptions } from './ux/party';
 export { getPartyWriteRequest } from './ux/party-write-request';
 export { applySnapshotTrainer } from './ux/snapshot-trainer';
 export const PerformCalculationsEventName = 'performCalculations';

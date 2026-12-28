@@ -1,0 +1,3 @@
+scripts:
+  - name: Deploy Android to emulator
+    command: 'powershell.exe -NoProfile -File .\app\scripts\deploy-android-emulator.ps1'
