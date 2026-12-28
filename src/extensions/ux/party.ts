@@ -3,6 +3,8 @@ import { parseSetCollectionJson } from "../core/collection-import";
 import { findPathForParty } from "../../worker/worker.client";
 import { addToParty, getActiveCollection, getActiveSets, getParty, getSetCollection, removeFromParty, saveActiveCollectionName, saveActiveSets, saveSetCollection } from "../core/storage";
 import { getTrainerNameByPokemonIndex } from "../trainer-sets";
+import { snapshotOwnedItems } from "../../exporter/run-and-bun/owned-items";
+import { toID } from "@smogon/calc";
 
 export function initializePartyControls(): void {
 	document.querySelector('#trash-pok')?.addEventListener('click', trashPokemon);
@@ -218,6 +220,7 @@ function dropInZone(pokeElement: HTMLElement, dropZoneElement: HTMLElement) {
 }
 
 export function refreshPlayerPokedex() {
+	refreshPlayerItemOptions();
 	document.querySelector('#box-poke-list')!.innerHTML = '';
 	document.querySelector('#team-poke-list')!.innerHTML = '';
 	updateDex(getActiveSets());
@@ -225,4 +228,20 @@ export function refreshPlayerPokedex() {
 		movePlayerPokemonElement(pokeId, "party");
 	}
 	selectFirstMon();
+}
+
+export function refreshPlayerItemOptions(): void {
+	const player = document.querySelector<HTMLSelectElement>('#p1 select.item');
+	const opponent = document.querySelector<HTMLSelectElement>('#p2 select.item');
+	if (!player || !opponent) return;
+	const previous = player.value;
+	const allItems = Array.from(opponent.options, option => option.value).filter(Boolean);
+	const owned = snapshotOwnedItems(getActiveCollection().gameStateSnapshot, allItems);
+	const items = owned ?? allItems;
+	player.replaceChildren(new Option('(none)', ''), ...items.map(item => new Option(item, item)));
+	player.value = items.includes(previous) ? previous : '';
+	const itemIds = new Set(items.map(toID));
+	document.querySelectorAll<HTMLElement>('#item-box-frame .ic[data-id]').forEach(icon => {
+		icon.hidden = owned !== null && !itemIds.has(toID(icon.dataset.id ?? ''));
+	});
 }

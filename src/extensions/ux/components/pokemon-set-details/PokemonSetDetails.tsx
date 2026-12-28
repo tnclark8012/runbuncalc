@@ -186,10 +186,8 @@ export const PokemonSetDetails: React.FC<PokemonSetDetailsProps> = ({
   }, []);
 
   // Get all available items (sorted alphabetically with "None" at the top)
-  const availableItems = React.useMemo(() => {
-    const items = usePlayerItems ? getPlayerAccessibleItems() : getAllAvailableItems();
-    return ['None', ...items.sort()];
-  }, [usePlayerItems]);
+  const items = usePlayerItems ? getPlayerAccessibleItems() : getAllAvailableItems();
+  const availableItems = ['None', ...[...items].sort()];
 
   // Load abilities when pokemon changes
   React.useEffect(() => {

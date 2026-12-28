@@ -1180,6 +1180,7 @@ $(".gen").change(function () {
 	$("select.ability").find("option").remove().end().append("<option value=\"\">(other)</option>" + abilityOptions);
 	var itemOptions = getSelectOptions(items, true);
 	$("select.item").find("option").remove().end().append("<option value=\"\">(none)</option>" + itemOptions);
+	if (window.extensions && window.extensions.refreshPlayerItemOptions) window.extensions.refreshPlayerItemOptions();
 
 	$(".set-selector").val(getFirstValidSetOption().id);
 	$(".set-selector").change();
@@ -1953,7 +1954,9 @@ function openCloseNoteBox() {
 
 function selectItem(ev) {
 	var newItem = ev.target.getAttribute("data-id");
-	document.getElementById("itemL1").value = newItem;
+	var select = document.getElementById("itemL1");
+	var option = Array.from(select.options).find(function (entry) { return calc.toID(entry.value) === calc.toID(newItem); });
+	if (option) select.value = option.value;
 }
 
 function onFirstTime() {

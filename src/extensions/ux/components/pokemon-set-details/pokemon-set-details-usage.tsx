@@ -121,6 +121,7 @@ export const CpuPokemonSetDetails: React.FC = () => {
       side={battleFieldState.cpuSide}
       onStateChange={handleStateChange}
       readonly={true}
+      usePlayerItems={false}
     />
   );
 };
