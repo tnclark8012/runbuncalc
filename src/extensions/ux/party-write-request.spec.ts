@@ -54,9 +54,13 @@ describe('calculator party write request', () => {
     },
   );
 
-  it('retains the selected gauntlet restriction when the first trainer is unmapped', () => {
+  it('retains the selected gauntlet restriction when the opener is beaten out of order', () => {
     jest.mocked(getTrainerNameByPokemonIndex).mockReturnValue('Cool Trainer Gerald');
-    expect(getPartyWriteRequest(progress).pokecenterBlockedReason).toContain('Cool Trainer Gerald through Kindler Axle');
+    expect(getPartyWriteRequest(progress).pokecenterBlockedReason).toBeNull();
+    // Gerald and Axle beaten with Keegan between them unbeaten is not a snapshot-provable prefix.
+    const reason = getPartyWriteRequest({...progress, defeatedTrainerIds: [648, 203]}).pokecenterBlockedReason;
+    expect(reason).toContain('Cool Trainer Gerald through Kindler Axle');
+    expect(reason).not.toContain('unfinished documented gauntlet');
   });
 
   it('retains the outer gauntlet restriction when the inner opener is unbeaten', () => {
