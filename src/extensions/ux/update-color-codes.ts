@@ -43,6 +43,7 @@ function applyColorCode(element: Element, result: CalculationColor, speCheck: bo
 	else if (ohkoCheck) {
 		element.className = `trainer-pok left-side mon-dmg-${result.code}`;
 	}
+	element.classList.toggle('mon-burned', result.playerStartedBurned);
 }
 
 function getPlayerMonElements(): Element[] {
