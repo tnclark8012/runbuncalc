@@ -139,7 +139,7 @@ export interface GameStateSnapshot {
     party: 'decoded';
     boxes: 'decoded';
     bag: 'decoded';
-    progress: 'trainer-defeat-flags-only';
+    progress: 'trainer-defeat-flags-and-rival-branch';
     battle: 'partial-memory-with-unverified-phase';
   };
   limitations: string[];

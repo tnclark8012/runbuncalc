@@ -1,17 +1,15 @@
 import {getPartyWriteRequest} from './party-write-request';
 import {getActiveCollection} from '../core/storage';
-import {getSnapshotHealingAvailability, getTrainerHealingAvailability} from '../trainer-sets.metadata';
 import {getTrainerNameByPokemonIndex} from '../trainer-sets';
 import type {RunAndBunProgress} from '../../exporter/run-and-bun/progress';
 
 jest.mock('../core/storage', () => ({getActiveCollection: jest.fn()}));
-jest.mock('../trainer-sets', () => ({getTrainerNameByPokemonIndex: jest.fn()}));
-jest.mock('../trainer-sets.metadata', () => ({
-  getSnapshotHealingAvailability: jest.fn(), getTrainerHealingAvailability: jest.fn(),
+jest.mock('../trainer-sets', () => ({
+  ...jest.requireActual('../trainer-sets'), getTrainerNameByPokemonIndex: jest.fn(),
 }));
 
 const progress: RunAndBunProgress = {
-  defeatedTrainerIds: [605], battleActivity: 'outside-battle', battleTypeFlagsRaw: 0, opponentTrainerIdA: null,
+  defeatedTrainerIds: [605], rivalBranch: null, battleActivity: 'outside-battle', battleTypeFlagsRaw: 0, opponentTrainerIdA: null,
 };
 const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
 const jqueryDescriptor = Object.getOwnPropertyDescriptor(globalThis, '$');
@@ -24,10 +22,6 @@ describe('calculator party write request', () => {
     jest.mocked(getActiveCollection).mockReturnValue({
       party: ['Bulbasaur (Leaf)', 'Bulbasaur (Bud)'], gameStateSnapshot: {fixture: true},
       customSets: {Bulbasaur: {Leaf: {item: 'Leftovers'}, Bud: {item: 'Sitrus Berry'}}},
-    });
-    jest.mocked(getTrainerHealingAvailability).mockReturnValue({healing: 'unknown', pokecenter: 'unknown', reason: 'Unknown.'});
-    jest.mocked(getSnapshotHealingAvailability).mockReturnValue({
-      healing: 'unknown', pokecenter: 'unknown', gauntlet: 'unknown', reason: 'Unknown.',
     });
     Object.defineProperty(globalThis, 'document', {configurable: true, value: {
       querySelectorAll: () => [{dataset: {id: 'Bulbasaur (Bud)'}}, {dataset: {id: 'Bulbasaur (Leaf)'}}],
@@ -51,20 +45,33 @@ describe('calculator party write request', () => {
       party: [{id: 'Bulbasaur (Bud)', item: 'Sitrus Berry'}, {id: 'Bulbasaur (Leaf)', item: ''}],
       selected: {id: 'Bulbasaur (Leaf)', hp: 12, status: 'Burned'}, pokecenterBlockedReason: null,
     });
-    expect(getSnapshotHealingAvailability).toHaveBeenCalledWith(progress);
   });
 
-  it('blocks documented current-trainer gauntlets', () => {
-    jest.mocked(getTrainerHealingAvailability).mockReturnValue({
-      healing: 'unavailable', pokecenter: 'unavailable', reason: 'No healing in the selected gauntlet.',
-    });
-    expect(getPartyWriteRequest(progress).pokecenterBlockedReason).toBe('No healing in the selected gauntlet.');
+  it.each(['Team Aqua Grunt Museum #1', 'Team Aqua Grunt Museum #2'] as const)(
+    'allows party preparation with %s selected before the first gauntlet win', trainer => {
+      jest.mocked(getTrainerNameByPokemonIndex).mockReturnValue(trainer);
+      expect(getPartyWriteRequest(progress).pokecenterBlockedReason).toBeNull();
+    },
+  );
+
+  it('retains the selected gauntlet restriction when the first trainer is unmapped', () => {
+    jest.mocked(getTrainerNameByPokemonIndex).mockReturnValue('Cool Trainer Gerald');
+    expect(getPartyWriteRequest(progress).pokecenterBlockedReason).toContain('Cool Trainer Gerald through Kindler Axle');
+  });
+
+  it('retains the outer gauntlet restriction when the inner opener is unbeaten', () => {
+    jest.mocked(getTrainerNameByPokemonIndex).mockReturnValue('Team Aqua Grunt Mt Pyre #1');
+    const reason = getPartyWriteRequest({...progress, defeatedTrainerIds: [247, 858]}).pokecenterBlockedReason;
+    expect(reason).toContain('Psychic Kayla through Team Aqua Grunt Mt Pyre #2');
+    expect(reason).not.toContain('Team Aqua Grunt Mt Pyre #1 through');
+  });
+
+  it('does not allow pre-gauntlet party preparation during battle', () => {
+    jest.mocked(getTrainerNameByPokemonIndex).mockReturnValue('Team Aqua Grunt Museum #1');
+    expect(getPartyWriteRequest({...progress, battleActivity: 'in-battle'}).pokecenterBlockedReason).toContain('active battle');
   });
 
   it('does not allow changing the calc trainer to bypass a snapshot-based healing blocker', () => {
-    jest.mocked(getSnapshotHealingAvailability).mockReturnValue({
-      healing: 'unavailable', pokecenter: 'unavailable', gauntlet: 'unknown', reason: 'Snapshot gauntlet is unfinished.',
-    });
-    expect(getPartyWriteRequest(progress).pokecenterBlockedReason).toBe('Snapshot gauntlet is unfinished.');
+    expect(getPartyWriteRequest({...progress, defeatedTrainerIds: [20]}).pokecenterBlockedReason).toContain('unfinished documented gauntlet');
   });
 });

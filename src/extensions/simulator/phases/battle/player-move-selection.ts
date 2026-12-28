@@ -1,7 +1,7 @@
 import { Move, Pokemon, Result } from "@smogon/calc";
 import { gen, Heuristics, playerRng } from "../../../configuration";
 import { MoveScore } from "../../moveScore";
-import { calculateAllMoves, canMegaEvolve, createMove, findHighestDamageMove, megaEvolve, savedFromKO, toMoveResults } from "../../moveScoring";
+import { calculateAllMoves, canMegaEvolve, createMove, findHighestDamageMove, isPlayerSelectableMove, megaEvolve, savedFromKO, toMoveResults } from "../../moveScoring";
 import { BattleFieldState, MoveResult, PlayerMoveConsideration, PokemonPosition } from "../../moveScoring.contracts";
 import { combinePerHitDamageRolls } from "../../utils";
 import { SwitchAfterKOStrategy } from "../switching/player-switch-in";
@@ -82,7 +82,7 @@ function getPossibleMovesByPokemon(state: BattleFieldState, playerPokemon: Pokem
 
 function getPlayerPossibleActionsAgainstTarget(state: BattleFieldState, playerPokemon: PokemonPosition, target: PokemonPosition, targetSlot: TargetSlot): Array<ScoredPossibleAction> {
     let scores = getMoveScoresAgainstTarget(state, playerPokemon, target, targetSlot)
-        .filter(ms => ms.finalScore > 0);
+        .filter(ms => ms.finalScore > 0 && (playerPokemon.firstTurnOut || ms.move.move.name !== 'Fake Out'));
 
     return scores.map<ScoredPossibleAction>((score: MoveScore) => {
         return ({
@@ -118,6 +118,7 @@ function getPlayerMoveConsiderations(playerResults: Result[]): PlayerMoveConside
     let getDamagePct = (moveResult: MoveResult, hitDamage: number[]) => combinePerHitDamageRolls(hitDamage, createMove(moveResult.attacker, moveResult.move).hits) / moveResult.defender.stats.hp * 100;
     let damageResults = toMoveResults(playerResults);
     return damageResults
+        .filter(r => isPlayerSelectableMove(r.move))
         .map<PlayerMoveConsideration>(r => {
             const kos = combinePerHitDamageRolls(r.lowestRollPerHitDamage,  playerRng.getHits(r)) >= r.defender.curHP() && (!savedFromKO(r.defender) || r.move.hits > 1);
             return {

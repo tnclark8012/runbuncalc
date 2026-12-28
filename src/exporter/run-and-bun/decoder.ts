@@ -84,7 +84,7 @@ export function decodeRunAndBunMemory(
     schemaVersion: 1, game: 'run-and-bun',
     source: { ...source, format: 'john-gba-v10', gameDataRomSha256: REFERENCE_ROM_SHA256 },
     coverage: {
-      party: 'decoded', boxes: 'decoded', bag: 'decoded', progress: 'trainer-defeat-flags-only',
+      party: 'decoded', boxes: 'decoded', bag: 'decoded', progress: 'trainer-defeat-flags-and-rival-branch',
       battle: 'partial-memory-with-unverified-phase',
     },
     limitations: [

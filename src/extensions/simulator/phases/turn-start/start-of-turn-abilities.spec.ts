@@ -67,5 +67,28 @@ IVs: 24 HP / 10 Atk / 21 Def / 16 SpA / 28 SpD / 18 Spe
       expectPlayerTeam([{ pokemon: GyaradosAfter, firstTurnOut: true }, { pokemon: Armaldo, firstTurnOut: true }], [], newState);
       expectCpuTeam([{ pokemon: GolurkAfter, firstTurnOut: true }, { pokemon: FlappleAfter, firstTurnOut: true }], [], newState);
     });
+    it('Download boosts the new state, not the original', () => {
+      const [Porygon2, Mudsdale] = importTeam(`
+Porygon2 @ Eviolite
+Level: 42
+Ability: Download
+- Ice Beam
+
+Mudsdale
+Level: 42
+Ability: Stamina
+- High Horsepower
+`);
+      const state = new BattleFieldState(
+        new PlayerTrainer([new PokemonPosition(Mudsdale, true)], []),
+        new CpuTrainer([new PokemonPosition(Porygon2, true)], []),
+        new Field(),
+      );
+
+      const newState = applyStartOfTurnAbilities(state);
+
+      expect(newState.cpu.active[0].pokemon.boosts.spa).toBe(1);
+      expect(state.cpu.active[0].pokemon.boosts.spa).toBe(0);
+    });
   });
 });

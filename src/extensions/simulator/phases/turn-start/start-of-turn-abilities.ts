@@ -1,6 +1,6 @@
 import { visitActivePokemonInSpeedOrder } from "../../battle-field-state-visitor";
 import { ActivePokemon, BattleFieldState, PokemonPosition } from "../../moveScoring.contracts";
-import { applyBoost } from "../../utils";
+import { applyBoost, applyDownload } from "../../utils";
 
 export function applyStartOfTurnAbilities(state: BattleFieldState): BattleFieldState {
   let newState = state.clone();
@@ -18,11 +18,12 @@ type Participant  = { self: PokemonPosition, ally?: PokemonPosition, opponents?:
 export function applyStartOfTurnAbility(state: BattleFieldState, pokemon: PokemonPosition): BattleFieldState {
   state = state.clone();
   let participant: Participant;
-  if (state.player.getActivePokemon(pokemon.pokemon)) {
-    participant = { self: pokemon, ally: state.player.active.find(p => !p.pokemon.equals(pokemon.pokemon)), opponents: state.cpu.active };
+  const playerSelf = state.player.getActivePokemon(pokemon.pokemon);
+  if (playerSelf) {
+    participant = { self: playerSelf, ally: state.player.active.find(p => !p.pokemon.equals(pokemon.pokemon)), opponents: state.cpu.active };
   }
   else {
-    participant = { self: pokemon, ally: state.cpu.active.find(p => !p.pokemon.equals(pokemon.pokemon)), opponents: state.player.active };
+    participant = { self: state.cpu.getActivePokemon(pokemon.pokemon) ?? pokemon, ally: state.cpu.active.find(p => !p.pokemon.equals(pokemon.pokemon)), opponents: state.player.active };
   }
     
   applyAbilityToField(participant.self, state);
@@ -35,16 +36,7 @@ function applyAbilityToSelf(source: ActivePokemon, opponents: ActivePokemon[]): 
   if (!source.firstTurnOut)
     return;
 
-    if (source.pokemon.hasAbility('Download')) {
-      // Calculate average Defense and Special Defense
-      const avgDef = opponents.reduce((sum, curr) => sum + curr.pokemon.stats.def, 0) / opponents.length;
-      const avgSpd = opponents.reduce((sum, curr) => sum + curr.pokemon.stats.spd, 0) / opponents.length;
-      if (avgSpd <= avgDef) {
-        applyBoost(source.pokemon.boosts, 'spa', 1);
-      } else {
-        applyBoost(source.pokemon.boosts, 'atk', 1);
-      }
-    }
+    applyDownload(source.pokemon, opponents.map(opponent => opponent.pokemon));
 }
 
 function applyAbilityToTarget(source: ActivePokemon, target: ActivePokemon): void {

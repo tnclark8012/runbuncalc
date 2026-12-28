@@ -33,7 +33,7 @@ function identityKey(identity: SnapshotPokemon['identity']): string {
   return `${identity.originalTrainerId}:${identity.personality}`;
 }
 
-function setHeldItem(raw: Uint8Array, item: number): void {
+function setHeldItemAndRestorePp(raw: Uint8Array, item: number, moves: SnapshotPokemon['moves']): void {
   const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   const personality = view.getUint32(0, true);
   const key = personality ^ view.getUint32(4, true);
@@ -41,8 +41,14 @@ function setHeldItem(raw: Uint8Array, item: number): void {
   for (let offset = 0; offset < 48; offset += 4) {
     secure.setUint32(offset, view.getUint32(32 + offset, true) ^ key, true);
   }
-  const growth = POKEMON_SUBSTRUCTURE_ORDERS[personality % 24][0] * 12;
+  const order = POKEMON_SUBSTRUCTURE_ORDERS[personality % 24];
+  const growth = order[0] * 12;
+  const attacks = order[1] * 12;
   secure.setUint16(growth + 2, item, true);
+  for (const move of moves) {
+    if (move.maxPp === null) throw new Error('Cannot restore PP without a known maximum.');
+    secure.setUint8(attacks + 8 + move.slot, move.maxPp);
+  }
   let checksum = 0;
   for (let offset = 0; offset < 48; offset += 2) checksum = (checksum + secure.getUint16(offset, true)) & 0xFFFF;
   view.setUint16(28, checksum, true);
@@ -126,7 +132,7 @@ export function writePartyToMemory(input: Uint8Array, request: PartyWriteRequest
     raw.set(mon.rawRecord);
     applyPokecenterNickname(raw, slot);
     const view = new DataView(raw.buffer);
-    setHeldItem(raw, item);
+    setHeldItemAndRestorePp(raw, item, mon.moves);
     if (mon.location.kind === 'box') {
       raw[84] = mon.level;
       raw[85] = 255;

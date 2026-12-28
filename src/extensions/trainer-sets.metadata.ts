@@ -2,7 +2,7 @@ import { getTrainerIndexByTrainerName, getTrainerNameByTrainerIndex } from "./tr
 import type { TrainerNames } from "./trainer-sets.data";
 import type { FieldState } from "./ux/store/fieldSlice";
 import type { RunAndBunProgress } from "../exporter/run-and-bun/progress";
-import { VERIFIED_TRAINER_IDS } from "./trainer-progress.data";
+import { RIVAL_STAGES, VERIFIED_TRAINER_IDS } from "./trainer-progress.data";
 
 export interface TrainerGauntlet {
   startingTrainerName: TrainerNames;
@@ -54,15 +54,27 @@ export function resolveNextRequiredCalculatorTrainer(progress: RunAndBunProgress
     if (!trainerName) {
       return { status: 'unknown', reason: 'No further verified documented-route encounter.' };
     }
-    const metadata = getTrainerMetadata(trainerName)?.progress;
-    if (!metadata) {
+    const rivalStage = RIVAL_STAGES.find(stage => stage.some(variant => variant.trainerName === trainerName));
+    let gameTrainerIds: readonly number[] | undefined;
+    if (rivalStage) {
+      if (!progress.rivalBranch) {
+        return { status: 'unknown', reason: `Documented-route progression stops at ${trainerName}: the save's rival branch is unknown.` };
+      }
+      const { starterChoice, playerGender } = progress.rivalBranch;
+      const variant = rivalStage[starterChoice];
+      if (variant.trainerName !== trainerName) continue;
+      gameTrainerIds = [variant.gameTrainerIds[playerGender]];
+    } else {
+      gameTrainerIds = getTrainerMetadata(trainerName)?.progress?.gameTrainerIds;
+    }
+    if (!gameTrainerIds) {
       return {
         status: 'unknown',
         reason: `Documented-route progression stops at ${trainerName}: its mapping or applicable branch is unverified.`,
       };
     }
-    const completed = metadata.gameTrainerIds.filter(id => defeated.has(id)).length;
-    if (completed > 0 && completed < metadata.gameTrainerIds.length) {
+    const completed = gameTrainerIds.filter(id => defeated.has(id)).length;
+    if (completed > 0 && completed < gameTrainerIds.length) {
       return { status: 'unknown', reason: `The combined encounter ${trainerName} is only partially completed.` };
     }
     if (completed === 0) {
@@ -70,7 +82,7 @@ export function resolveNextRequiredCalculatorTrainer(progress: RunAndBunProgress
         status: 'resolved',
         trainerName,
         trainerIndex,
-        gameTrainerId: metadata.gameTrainerId,
+        gameTrainerId: gameTrainerIds[0],
         basis: 'documented-main-route-order',
       };
     }
@@ -114,6 +126,17 @@ export function getSnapshotHealingAvailability(progress: RunAndBunProgress): Tra
   };
 }
 
+export function getSnapshotPokecenterBlockedReason(progress: RunAndBunProgress, trainerName: TrainerNames): string | null {
+  const snapshotHealing = getSnapshotHealingAvailability(progress);
+  if (snapshotHealing.pokecenter === 'unavailable') return snapshotHealing.reason;
+
+  const blockedGroups = getTrainerMetadata(trainerName)?.gauntlets?.filter(group => {
+    const firstTrainerIds = getTrainerMetadata(group.startingTrainerName)?.progress?.gameTrainerIds;
+    return !firstTrainerIds || firstTrainerIds.some(id => progress.defeatedTrainerIds.includes(id));
+  });
+  return blockedGroups?.length ? blockedGroups.map(describeGauntletHealingRestriction).join(' ') : null;
+}
+
 export function getTrainerMetadata(trainerName: TrainerNames): TrainerMetadata | undefined {
   if (trainerMetadataMap.size === 0) {
     initializeTrainerMetadata();
@@ -144,6 +167,9 @@ function initializeTrainerMetadata() {
   createFieldForTrainers({ weather: 'Sand'}, 'Picnicker Irene', 'Camper Drew');
   createFieldForTrainers({ weather: 'Rain'}, 'Bug Maniac Taylor', 'Parasol Lady Koko');
   createFieldForTrainers({ weather: 'Rain', terrain: 'Electric' }, 'Trainer Rival Bridge Sceptile', 'Ninja Boy Gren');
+  // Route 120 (South) rain section; Bug Maniac Jeffrey stands past the rain boundary.
+  createFieldForTrainers({ weather: 'Rain' }, 'Bird Keeper Colin', 'Ranger Lorenzo');
+  createFieldForTrainers({ weather: 'Rain' }, 'Ruin Maniac Chip', 'Ninja Boy Riley');
   createFieldForTrainers({ cpuSide: { isTailwind: true, isAuroraVeil: false, isLightScreen: false, isReflect: false, isSR: false, spikes: 0 } }, 'Team Aqua Grunt Mt Pyre #3', 'Aqua Leader Archie Mt Pyre');
   createFieldForTrainers({ cpuSide: { isTailwind: false, isAuroraVeil: true, isLightScreen: false, isReflect: false, isSR: false, spikes: 0 } }, 'Team Aqua Grunt Seafloor Cavern #1', 'Aqua Admin ShellySeafloorCavern');
 
@@ -171,6 +197,12 @@ function initializeTrainerMetadata() {
   markGauntlet('Lass Andrea & Connie', 'Beauty Bridget');
 }
 
+function describeGauntletHealingRestriction(group: TrainerGauntlet): string {
+  return group.consecutive
+    ? `No healing between consecutive battles from ${group.startingTrainerName} through ${group.endingTrainerName}.`
+    : `No PokéCenter access between battles from ${group.startingTrainerName} through ${group.endingTrainerName}.`;
+}
+
 function markGauntlet(startingTrainerName: TrainerNames, endingTrainerName: TrainerNames, consecutive = false): void {
   const startingIndex = getTrainerIndexByTrainerName(startingTrainerName);
   const endingIndex = getTrainerIndexByTrainerName(endingTrainerName);
@@ -193,10 +225,7 @@ function markGauntlet(startingTrainerName: TrainerNames, endingTrainerName: Trai
       healing: {
         healing: gauntlets.some(group => group.consecutive) ? 'unavailable' : 'unknown',
         pokecenter: 'unavailable',
-        reason: gauntlets.map(group => group.consecutive
-          ? `No healing between consecutive battles from ${group.startingTrainerName} through ${group.endingTrainerName}.`
-          : `No PokéCenter access between battles from ${group.startingTrainerName} through ${group.endingTrainerName}.`
-        ).join(' '),
+        reason: gauntlets.map(describeGauntletHealingRestriction).join(' '),
       },
     });
   }

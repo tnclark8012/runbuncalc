@@ -1,13 +1,13 @@
 import { Field, Pokemon, Result } from '@smogon/calc';
 import { Generation } from '@smogon/calc/dist/data/interface';
-import { cpuRng, playerRng } from '../configuration';
+import { cpuRng, playerRng, RNGStrategy } from '../configuration';
 import { MoveScore } from './moveScore';
 import { calculateAllMoves, canUseDamagingMoves, findHighestDamageMove, moveKillsAttacker, moveWillFail, savedFromKO, scoreCPUMoves, toMoveResults } from './moveScoring';
 import { ActivePokemon, BattleFieldState, CpuTrainer, MoveResult, PlayerMoveConsideration, PlayerTrainer, PokemonPosition, Trainer, TurnOutcome } from './moveScoring.contracts';
-import { executeMove } from './phases/battle/execute-move';
+import { applyTerrainFromMove, executeMove } from './phases/battle/execute-move';
 import { CpuSwitchStrategy } from './switchStrategy.cpu';
 import { PartyOrderSwitchStrategy } from './switchStrategy.partyOrder';
-import { applyBoost, combinePerHitDamageRolls, getFinalSpeed } from './utils';
+import { applyBoost, applyDownload, combinePerHitDamageRolls, getFinalSpeed } from './utils';
 
 export interface BattleResult {
 	winner: Pokemon;
@@ -32,6 +32,7 @@ export class BattleSimulator {
 		playerTrainerOrPokemon: Pokemon | Trainer,
 		cpuTrainerOrPokemon: Pokemon | Trainer,
 		field: Field,
+		private readonly cpuRngStrategy: RNGStrategy = cpuRng,
 	) {
 		let cpuTrainer = !(cpuTrainerOrPokemon instanceof Trainer) ?
 			new CpuTrainer([new PokemonPosition(cpuTrainerOrPokemon.clone(), true)], [], new CpuSwitchStrategy()) :
@@ -76,12 +77,13 @@ export class BattleSimulator {
 		
 		let outcome = this.lastTurn;
 		let battleState = outcome.endOfTurnState;
-		let firstMover = outcome.actions[0]?.attacker;
+		// If both faint, the CPU wins when its move was the last one (e.g. Explosion after surviving the player's hit).
+		let lastMover = outcome.actions.at(-1)?.attacker;
 
 		return {
 			turnOutcomes: this.turns,
 			winner: outcome.endOfTurnState.cpu.active[0].pokemon.curHP() > outcome.endOfTurnState.player.active[0].pokemon.curHP() || 
-			(firstMover === battleState.cpu.active[0].pokemon && battleState.cpu.active[0].pokemon.curHP() == 0 && battleState.player.active[0].pokemon.curHP() == 0) ? battleState.cpu.active[0].pokemon : battleState.player.active[0].pokemon
+			(lastMover?.equals(battleState.cpu.active[0].pokemon) && battleState.cpu.active[0].pokemon.curHP() == 0 && battleState.player.active[0].pokemon.curHP() == 0) ? battleState.cpu.active[0].pokemon : battleState.player.active[0].pokemon
 		}
 	}
 
@@ -103,9 +105,10 @@ export class BattleSimulator {
 		const moveCPU = () => {
 			if (cpuPokemon.pokemon.curHP() > 0) {
 				actions.push(cpuMove);
-				let moveResult = executeMove(cpuPokemon.pokemon, playerPokemon.pokemon, cpuMove.move, this.currentTurnState.cpuField, cpuRng);
+				let moveResult = executeMove(cpuPokemon.pokemon, playerPokemon.pokemon, cpuMove.move, this.currentTurnState.cpuField, this.cpuRngStrategy);
 				cpuPokemon.pokemon = moveResult.attacker;
 				playerPokemon.pokemon = moveResult.defender;
+				applyTerrainFromMove(this.currentTurnState.field, cpuMove.move);
 			}
 		};
 
@@ -115,6 +118,7 @@ export class BattleSimulator {
 				let moveResult = executeMove(playerPokemon.pokemon, cpuPokemon.pokemon, move.move, this.currentTurnState.playerField, playerRng);
 				playerPokemon.pokemon = moveResult.attacker;
 				cpuPokemon.pokemon = moveResult.defender;
+				applyTerrainFromMove(this.currentTurnState.field, move.move);
 			}
 		}
 
@@ -273,5 +277,9 @@ function applyAbilityToOpponent(attacker: ActivePokemon, opponent: ActivePokemon
 		!opponent.pokemon.hasAbility('Clear Body')) {
 		attacker.pokemon.abilityOn = false;
 		applyBoost(opponent.pokemon.boosts, 'atk', -1);
+	}
+
+	if (attacker.firstTurnOut) {
+		applyDownload(attacker.pokemon, [opponent.pokemon]);
 	}
 }

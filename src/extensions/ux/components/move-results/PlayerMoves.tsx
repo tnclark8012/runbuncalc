@@ -5,7 +5,7 @@
 import * as React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { gen } from '../../../configuration';
-import { calculateAllMoves } from '../../../simulator/moveScoring';
+import { calculateAllMoves, isPlayerSelectableMove } from '../../../simulator/moveScoring';
 import { getFinalSpeed } from '../../../simulator/utils';
 import { setSelectedMoveName } from '../../store/moveSlice';
 import { selectBattleFieldState } from '../../store/selectors/battleFieldStateSelector';
@@ -26,12 +26,14 @@ export const PlayerMoves: React.FC = () => {
       battleFieldState?.cpu.active[0].pokemon,
       battleFieldState?.playerField);
 
-    return results.map<MoveItem>((result, index) => ({
+    const selectableResults = results.filter(result => isPlayerSelectableMove(result.move));
+
+    return selectableResults.map<MoveItem>((result, index) => ({
       id: `${result.attacker.species.name}.${result.move.name}`,
       name: result.move.name,
       damageRange: result.moveDesc(''),
       damagePercent: result.moveDesc('%'),
-      position: index === 0 ? 'top' : index === results.length - 1 ? 'bottom' : 'mid',
+      position: index === 0 ? 'top' : index === selectableResults.length - 1 ? 'bottom' : 'mid',
       defaultChecked: index === 0,
     }));
   }, [battleFieldState]);

@@ -59,6 +59,16 @@ directory. Open the native project in Android Studio with
 `npm --prefix app run dev` first builds the calculator, then watches app assets;
 it does not watch calculator source, serve a website, or update the installed APK.
 
+Gradle resolves Robolectric's instrumented API 37 runtime and copies it to
+`android/app/build/robolectric-sdk` before unit tests. Tests use that local directory
+in offline mode instead of downloading from Maven Central during test startup.
+The runtime is resolved exclusively from Google's Maven Central mirror to avoid
+Maven Central's rate-limited endpoint. CI saves the Gradle cache on branches and
+pull requests as well as the default branch; GitHub scopes those caches to their
+branch or PR merge ref. When upgrading
+Robolectric or changing the tests' `@Config(sdk = 37)`, update the `robolectricSdk`
+dependency in `android/app/build.gradle` to match.
+
 For web type checking and bundling only, use `npm --prefix app run build`.
 The calculator still works in a browser; native Sync and its settings link appear
 only on Android. Browser users can use the existing standalone snapshot decoder
@@ -134,10 +144,10 @@ PC/bag storage, unsupported items and ambiguous Pokemon identities stop the writ
 Imported mega-form aliases refer to the same original Pokemon, not a second copy.
 
 The temporary `POKECENTER_NICKNAME_OVERRIDE.enabled` switch in
-`src/exporter/run-and-bun/pokecenter-nicknames.ts` is currently enabled.
-It renames the written party, in visible party order, to `Baby`, `2`, `Coming`,
+`src/exporter/run-and-bun/pokecenter-nicknames.ts` is currently disabled, preserving
+original nicknames. When enabled, it renames the written party, in visible party order, to `Baby`, `2`, `Coming`,
 `June`, `2027`, `!` (using only occupied slots). Boxed Pokemon are not renamed.
-Set the switch to `false` to preserve nicknames. For removal, delete that module
+Set the switch to `true` to enable renaming. For removal, delete that module
 and its import/call in `party-writer.ts`, along with its focused tests and this
 paragraph. Calculator collection names stay unchanged until the next regular Sync.
 
@@ -159,11 +169,11 @@ overwriting. A failed backup leaves the snapshot untouched. A failed/unconfirmed
 overwrite reports the backup's name instead of reporting success. Successful writes
 are reread and verified without discarding calc edits.
 
-Documented no-healing/no-Pokemon-Center gauntlets are marked in trainer metadata;
-selecting one in the calculator disables party write-back. Snapshot trainer-defeat
-flags (from the freshly read save) also block write-back when they establish an unfinished mapped gauntlet,
-even if a different trainer is selected in the calculator. This is conservative
-completion evidence, not proof of actual gauntlet entry/exit or map position.
+You can sync your planned party before a selected gauntlet if the snapshot confirms
+its first encounter is unbeaten. Write-back remains blocked during battles, when
+the selected gauntlet has started or its first encounter is unmapped, and when the
+freshly read save establishes an unfinished mapped gauntlet even if a different
+trainer is selected. Defeat flags do not prove actual gauntlet entry, exit, or location.
 
 **Pause the emulator while writing, then reload the updated snapshot before
 continuing play.** This does not change the emulator's already-running memory or

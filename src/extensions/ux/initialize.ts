@@ -75,7 +75,7 @@ function populateLevelCap() {
 	const levelCap = document.querySelector<HTMLSelectElement>('#levelCap')!;
 
 	const options = LEVEL_CAP_CHECKPOINTS.map(checkpoint =>
-		new Option(checkpoint.name, checkpoint.level.toString())
+		new Option(`${checkpoint.name} - ${checkpoint.level}`, checkpoint.level.toString())
 	);
 	for (let option of options) {
 		levelCap.options.add(option);

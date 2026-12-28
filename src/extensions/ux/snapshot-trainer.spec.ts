@@ -8,7 +8,7 @@ jest.mock('../trainer-sets', () => ({
 }));
 
 const progress: RunAndBunProgress = {
-  defeatedTrainerIds: [], battleActivity: 'outside-battle', battleTypeFlagsRaw: 0, opponentTrainerIdA: null,
+  defeatedTrainerIds: [], rivalBranch: null, battleActivity: 'outside-battle', battleTypeFlagsRaw: 0, opponentTrainerIdA: null,
 };
 
 describe('snapshot trainer selection', () => {

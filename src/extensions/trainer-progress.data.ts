@@ -1,5 +1,24 @@
 import type { TrainerNames } from './trainer-sets.data';
 
+// Each stage is indexed by saved starter choice; IDs within a variant are indexed by player gender.
+export const RIVAL_STAGES = [
+  [
+    { trainerName: 'Trainer Rival Cycling Road Blaziken', gameTrainerIds: [533, 524] },
+    { trainerName: 'Trainer Rival Cycling Road Swampert', gameTrainerIds: [536, 527] },
+    { trainerName: 'Trainer Rival Cycling Road Sceptile', gameTrainerIds: [530, 521] },
+  ],
+  [
+    { trainerName: 'Trainer Rival Bridge Blaziken', gameTrainerIds: [534, 525] },
+    { trainerName: 'Trainer Rival Bridge Swampert', gameTrainerIds: [537, 528] },
+    { trainerName: 'Trainer Rival Bridge Sceptile', gameTrainerIds: [531, 522] },
+  ],
+  [
+    { trainerName: 'Trainer Rival Lilycove Blaziken', gameTrainerIds: [665, 662] },
+    { trainerName: 'Trainer Rival Lilycove Swampert', gameTrainerIds: [666, 663] },
+    { trainerName: 'Trainer Rival Lilycove Sceptile', gameTrainerIds: [664, 661] },
+  ],
+] as const satisfies readonly (readonly { trainerName: TrainerNames; gameTrainerIds: readonly [number, number] }[])[];
+
 // Unique ordered party matches and trainer-battle operands in the reference ROM.
 // Pairs preserve the documented combined party order; see docs/research/trainer-progress.md.
 export const VERIFIED_TRAINER_IDS: Readonly<Partial<Record<TrainerNames, readonly number[]>>> = {

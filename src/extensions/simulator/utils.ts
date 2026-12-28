@@ -1,4 +1,4 @@
-import { Field, Pokemon, Side, StatsTable, toID } from "@smogon/calc";
+import { Field, Move, Pokemon, Side, StatsTable, toID } from "@smogon/calc";
 import { MoveName, StatID, TypeName } from "@smogon/calc/dist/data/interface";
 import { getFinalSpeed as calcGetFinalSpeed, getModifiedStat as calcGetModifiedStat } from "@smogon/calc/dist/mechanics/util";
 import { gen } from "../configuration";
@@ -66,6 +66,45 @@ export function hasAnyBoosts(pokemon: Pokemon): boolean {
 
 export function applyBoost(stats: StatsTable, kind: keyof StatsTable, modifier: number): void {
 	stats[kind] = Math.min(Math.max(-6, stats[kind] + modifier), 6);
+}
+
+/** Changes a Pokemon's forme in battle, keeping its identity, HP, status, boosts and set. */
+export function changeForme(pokemon: Pokemon, forme: string): Pokemon {
+	const formed = new Pokemon(pokemon.gen, forme, {
+		level: pokemon.level,
+		ability: pokemon.ability,
+		abilityOn: pokemon.abilityOn,
+		item: pokemon.item,
+		gender: pokemon.gender,
+		nature: pokemon.nature,
+		ivs: { ...pokemon.ivs },
+		evs: { ...pokemon.evs },
+		boosts: { ...pokemon.boosts },
+		originalCurHP: pokemon.originalCurHP,
+		status: pokemon.status,
+		toxicCounter: pokemon.toxicCounter,
+		moves: pokemon.moves.slice(),
+	});
+	formed.id = pokemon.id;
+	return formed;
+}
+
+export function applyFormeChangeAfterMove(attacker: Pokemon, moveName: string): Pokemon {
+	if (moveName !== 'Relic Song') return attacker;
+	if (attacker.named('Meloetta')) return changeForme(attacker, 'Meloetta-Pirouette');
+	if (attacker.named('Meloetta-Pirouette')) return changeForme(attacker, 'Meloetta');
+	return attacker;
+}
+
+export function revertFormeOnSwitchOut(pokemon: Pokemon): Pokemon {
+	return pokemon.named('Meloetta-Pirouette') ? changeForme(pokemon, 'Meloetta') : pokemon;
+}
+
+export function applyDownload(pokemon: Pokemon, opponents: Pokemon[]): void {
+	if (!pokemon.hasAbility('Download') || !opponents.length) return;
+	const def = opponents.reduce((sum, opponent) => sum + opponent.stats.def, 0);
+	const spd = opponents.reduce((sum, opponent) => sum + opponent.stats.spd, 0);
+	applyBoost(pokemon.boosts, spd <= def ? 'spa' : 'atk', 1);
 }
 
 export function consumeItem(pokemon: Pokemon): void {
@@ -157,12 +196,18 @@ export function isSoundBased(move: MoveName): boolean {
 	return ['Boomburst', 'Clanging Scales', 'Hyper Voice', 'Metal Sound', 'Parting Shot', 'Relic Song', 'Roar of Time', 'Round', 'Snarl', 'Snore', 'Uproar'].includes(move);
 }
 
-export function isTargetImmuneToMoveKind(move: MoveName, target: Pokemon, field: Field): boolean {
-	if (isPowderMove(move) && (target.hasType('Grass') || target.hasAbility('Overcoat') || target.hasItem('Safety Goggles'))) {
+export function isTargetImmuneToMoveKind(move: Move, target: Pokemon, field: Field): boolean {
+	if (isPowderMove(move.name) && (target.hasType('Grass') || target.hasAbility('Overcoat') || target.hasItem('Safety Goggles'))) {
 		return true;
 	}
 
-	if (target.hasType('Electric') && ['Thunder Wave', 'Glare'].includes(move))
+	if (move.type === 'Ground' && !isGrounded(target, field))
+		return true;
+
+	if (target.hasType('Electric') && ['Thunder Wave', 'Glare'].includes(move.name))
+		return true;
+
+	if (target.hasType('Ground') && move.name === 'Thunder Wave')
 		return true;
 
 	return false;

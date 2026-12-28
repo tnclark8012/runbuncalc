@@ -1,4 +1,5 @@
 import { Field, Generations, Pokemon } from '@smogon/calc';
+import { OpposingTrainer } from '../trainer-sets';
 import { getBestResult, gradeMatchup, MatchupResultCode } from './matchup-grading';
 
 const gen = Generations.get(8);
@@ -62,6 +63,18 @@ describe('gradeMatchup', () => {
 		expect(result.finalState.cpu.active[0].pokemon.status).toBe('tox');
 	});
 
+	test('Carracosta loses to Maxie\'s Kommo-o after Iron Defense', () => {
+		const carracosta = new Pokemon(8, 'Carracosta', {
+			level: 47, ability: 'Solid Rock', item: 'Cheri Berry', nature: 'Modest',
+			ivs: { hp: 11, atk: 2, def: 18, spa: 16, spd: 30, spe: 0 },
+			moves: ['Protect', 'Razor Shell', 'Rock Slide', 'Aqua Jet'],
+		});
+		const kommoO = OpposingTrainer('Magma Leader Maxie Mt Chimney').find(pokemon => pokemon.name === 'Kommo-o')!;
+		const result = gradeMatchup(gen, carracosta, kommoO, new Field());
+		expect(result.playerWon).toBe(false);
+		expect(result.code).toBe(MatchupResultCode.Neutral);
+	});
+
 	test('does not count on a high roll to OHKO first (#173)', () => {
 		const salandit = new Pokemon(8, 'Salandit', {
 			level: 17, ability: 'Corrosion', nature: 'Bold', item: 'Oran Berry',
@@ -82,6 +95,94 @@ describe('gradeMatchup', () => {
 		const result = gradeMatchup(gen, prinplup(), mienfoo(), new Field(), { cpuIsLead: true });
 		expect(result.playerWon).toBe(true);
 		expect(result.code).toBe(MatchupResultCode.SafeOneVOne);
+	});
+
+	describe('secondary effects (#206)', () => {
+		// Sets from the bug report in #206.
+		const salazzle = () => new Pokemon(8, 'Salazzle', {
+			level: 35, ability: 'Corrosion', nature: 'Bold',
+			ivs: { hp: 27, atk: 3, def: 29, spa: 14, spd: 12, spe: 16 },
+			moves: ['Flamethrower', 'Venoshock', 'Toxic', 'Encore'],
+		});
+		const galvantula = (moves = ['Thunderbolt', 'Signal Beam', 'Giga Drain', 'Hidden Power Ice']) => new Pokemon(8, 'Galvantula', {
+			level: 32, ability: 'Unnerve', nature: 'Timid', item: 'Lum Berry',
+			ivs: { spe: 30 },
+			moves,
+		});
+
+		test('does not count on a chance secondary effect', () => {
+			// Thunderbolt's 10% paralysis would make Salazzle slower.
+			const result = gradeMatchup(gen, salazzle(), galvantula(), new Field());
+			expect(result.playerWon).toBe(true);
+			expect(result.code).toBe(MatchupResultCode.SwitchAndFastKO);
+			expect(result.finalState.player.active[0].pokemon.status).toBe('');
+		});
+
+		test('applies a guaranteed secondary effect', () => {
+			const result = gradeMatchup(gen, salazzle(), galvantula(['Nuzzle']), new Field());
+			expect(result.finalState.player.active[0].pokemon.status).toBe('par');
+		});
+	});
+
+	describe('Super Fang and Electric Terrain (#213)', () => {
+		// Sets from the bug report in #213.
+		const dedenne = () => new Pokemon(8, 'Dedenne', {
+			level: 39, ability: 'Cheek Pouch', nature: 'Timid', item: 'Focus Sash',
+			moves: ['Thunderbolt', 'Dazzling Gleam', 'Super Fang', 'Electric Terrain'],
+		});
+		const torterra = () => new Pokemon(8, 'Torterra', {
+			level: 42, ability: 'Shell Armor', nature: 'Quirky',
+			ivs: { hp: 31, atk: 31, def: 31, spa: 27, spd: 16, spe: 0 },
+			moves: ['Giga Drain', 'Seed Bomb', 'Bite', 'Stomping Tantrum'],
+		});
+		const carracosta = () => new Pokemon(8, 'Carracosta', {
+			level: 40, ability: 'Solid Rock', nature: 'Modest',
+			ivs: { hp: 11, atk: 2, def: 18, spa: 16, spd: 30, spe: 0 },
+			moves: ['Protect', 'Razor Shell', 'Rock Slide', 'Aqua Jet'],
+		});
+
+		test('the CPU sets Electric Terrain once, then attacks', () => {
+			const result = gradeMatchup(gen, torterra(), dedenne(), new Field());
+			expect(result.playerWon).toBe(true);
+			expect(result.finalState.field.terrain).toBe('Electric');
+			// Super Fang and Dazzling Gleam chip Torterra while it breaks the Focus Sash.
+			expect(result.finalState.player.active[0].pokemon.curHP()).toBeLessThan(torterra().maxHP());
+		});
+
+		test('picks the Pokemon that wins', () => {
+			const torterraResult = gradeMatchup(gen, torterra(), dedenne(), new Field());
+			const carracostaResult = gradeMatchup(gen, carracosta(), dedenne(), new Field());
+			// Electric Terrain boosts Thunderbolt enough to beat Carracosta.
+			expect(carracostaResult.playerWon).toBe(false);
+			expect(getBestResult([carracostaResult, torterraResult])).toBe(torterraResult);
+		});
+	});
+
+	describe('Explosion (#230)', () => {
+		const lickilicky = () => OpposingTrainer('Ninja Boy Keigo').find(pokemon => pokemon.name === 'Lickilicky')!;
+		const rain = () => new Field({ weather: 'Rain' });
+
+		test('fainting to the CPU\'s switch-in Explosion is getting OHKOd', () => {
+			const castform = new Pokemon(8, 'Castform', {
+				level: 25, ability: 'Forecast', item: 'Life Orb', nature: 'Careful',
+				ivs: { hp: 31, atk: 22, def: 31, spa: 24, spd: 8, spe: 31 },
+				moves: ['Powder Snow', 'Water Gun', 'Headbutt', 'Weather Ball'],
+			});
+			const result = gradeMatchup(gen, castform, lickilicky(), rain());
+			expect(result.playerWon).toBe(false);
+			expect(result.code).toBe(MatchupResultCode.GetsOneHitKOd);
+		});
+
+		test('the CPU exploding after surviving the player\'s hit is not a player win', () => {
+			const gorebyss = new Pokemon(8, 'Gorebyss', {
+				level: 73, ability: 'Swift Swim', nature: 'Bashful',
+				ivs: { hp: 15, atk: 1, def: 18, spa: 27, spd: 13, spe: 23 },
+				moves: ['Surf', 'Psychic', 'Flip Turn', 'Draining Kiss'],
+			});
+			const result = gradeMatchup(gen, gorebyss, lickilicky(), rain());
+			expect(result.playerWon).toBe(false);
+			expect(result.code).toBe(MatchupResultCode.Neutral);
+		});
 	});
 });
 

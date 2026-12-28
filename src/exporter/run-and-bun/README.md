@@ -165,15 +165,18 @@ maps generated calculator set names (including mega aliases) back to those pairs
 Duplicate/missing identities, duplicate party entries, invalid HP/status, missing
 items and insufficient PC/bag capacity are explicit errors.
 
-The temporary nickname override in `pokecenter-nicknames.ts` is enabled: written
-party slots become `Baby`, `2`, `Coming`, `June`, `2027`, `!`. Disabling
-`POKECENTER_NICKNAME_OVERRIDE.enabled` preserves original nickname bytes.
+The temporary nickname override in `pokecenter-nicknames.ts` is disabled, preserving
+original nickname bytes. Enabling `POKECENTER_NICKNAME_OVERRIDE.enabled` makes written
+party slots become `Baby`, `2`, `Coming`, `June`, `2027`, `!`.
 Pokemon remaining in the PC are never renamed.
 
-Only party/PC placement, held items and their encrypted bag quantities, and the
-requested party HP/status are changed. Fainted party Pokemon (0 HP) are never
+Only party/PC placement, held items and their encrypted bag quantities, party PP,
+and the requested party HP/status are changed. Every written party member has
+its move PP restored to maximum, including stored PP Ups; empty move slots stay
+at 0 PP. Pokemon remaining in the PC keep their existing PP.
+Fainted party Pokemon (0 HP) are never
 revived: they keep 0 HP and lose any requested HP/status (`isFainted`). Pokemon encryption/checksums are updated
-without changing moves/PP or other boxed attributes. Party-only fields for
+without changing moves, PP Ups or other boxed attributes. Party-only fields for
 withdrawn Pokemon use the decoder's existing stat derivation. Neither writer
 overwrites a file: the Android host separately enforces file revision checks and a
 verified `.bak` backup.

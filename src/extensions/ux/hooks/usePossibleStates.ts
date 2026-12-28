@@ -71,7 +71,7 @@ function reconstructBattleFieldState(
     const pokemon = new Pokemon(gen, species, {
       level: set.level,
       ability: set.ability,
-      abilityOn: true,
+      abilityOn: set.ability !== 'Flash Fire',
       item: set.item || "",
       nature: set.nature,
       ivs: convertIVsFromCustomSetToPokemon(set.ivs),

@@ -291,7 +291,7 @@ export function allDamagingMoves(moveScore: MoveScore, considerations: CPUMoveCo
 export function specificMoves(moveScore: MoveScore, consideration: CPUMoveConsideration): void {
     const moveName = moveScore.move.move.name;
 
-    if (isTargetImmuneToMoveKind(moveScore.move.move.name, consideration.playerMon, consideration.field)) {
+    if (isTargetImmuneToMoveKind(moveScore.move.move, consideration.playerMon, consideration.field)) {
         moveScore.never();
         return;
     }
@@ -496,7 +496,7 @@ export function specificMoves(moveScore: MoveScore, consideration: CPUMoveConsid
         case 'Grassy Terrain':
         case 'Misty Terrain':
         case 'Psychic Terrain':
-            if (consideration.field.terrain === moveName) {
+            if (consideration.field.terrain && `${consideration.field.terrain} Terrain` === moveName) {
                 moveScore.never();
             }
             else {
@@ -766,6 +766,10 @@ export function hasHighCritChance(move: Move): boolean {
     ].includes(move.name);
 }
 
+export function isPlayerSelectableMove(move: Move): boolean {
+    return !['Explosion', 'Misty Explosion', 'Self-Destruct'].includes(move.name);
+}
+
 function isQualifiedForHighestDamageMove(move: Move): boolean {
     return ![
         'Explosion', 
@@ -868,9 +872,38 @@ export function createMove(pokemon: Pokemon, moveName: string | Move): Move {
 export function calculateAllMoves(gen: Generation, attacker: Pokemon, defender: Pokemon, attackerField: Field): Result[] {
     var results = [];
     for (var i = 0; i < attacker.moves.length; i++) {
-        results[i] = calculate(gen, attacker, defender, createMove(attacker, attacker.moves[i]), attackerField);
+        results[i] = calculateDamage(gen, attacker, defender, createMove(attacker, attacker.moves[i]), attackerField);
     }
     return results;
+}
+
+/** Wraps the calc to account for moves it doesn't implement. */
+export function calculateDamage(gen: Generation, attacker: Pokemon, defender: Pokemon, move: Move, field: Field): Result {
+    const result = calculateWithoutDownload(gen, attacker, defender, move, field);
+    if (move.named('Super Fang')) {
+        // Super Fang halves the target's current HP. In Run & Bun it's a Dark move, so it still has to land (e.g. not blocked by Protect or an ability).
+        const probe = new Move(move.gen, move.name, { ability: move.ability, item: move.item, species: move.species, overrides: { basePower: 1, type: 'Dark' } });
+        if ([calculateWithoutDownload(gen, attacker, defender, probe, field).damage].flat(2).some(damage => damage > 0))
+            result.damage = Math.max(1, Math.floor(defender.curHP() / 2));
+    }
+    return result;
+}
+
+/**
+ * The calc applies Download on every calculation against the current target. The simulator applies it once on
+ * switch-in instead, so hide the ability from the calc to avoid double (or retargeted) boosts.
+ */
+function calculateWithoutDownload(gen: Generation, attacker: Pokemon, defender: Pokemon, move: Move, field: Field): Result {
+    const hideDownload = (pokemon: Pokemon) => {
+        if (!pokemon.hasAbility('Download')) return pokemon;
+        const clone = pokemon.clone();
+        clone.ability = undefined;
+        return clone;
+    };
+    const result = calculate(gen, hideDownload(attacker), hideDownload(defender), move, field);
+    result.attacker.ability = attacker.ability;
+    result.defender.ability = defender.ability;
+    return result;
 }
 
 export function calculateMoveResult(attacker: Pokemon, defender: Pokemon, moveName: string, field: Field, attackerRng: RNGStrategy): MoveResult;
@@ -881,7 +914,7 @@ export function calculateMoveResult(attacker: Pokemon, defender: Pokemon, moveOr
         move = move.clone();
         move.isCrit = true;
     }
-    let calcResult = calculate(gen, attacker, defender, move, field);
+    let calcResult = calculateDamage(gen, attacker, defender, move, field);
     let moveResult = toMoveResult(calcResult);
     return moveResult;
 }
