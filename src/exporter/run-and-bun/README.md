@@ -171,7 +171,9 @@ party slots become `Baby`, `2`, `Coming`, `June`, `2027`, `!`.
 Pokemon remaining in the PC are never renamed.
 
 Only party/PC placement, held items and their encrypted bag quantities, party PP,
-and the requested party HP/status are changed. Every written party member has
+and the requested party HP/status are changed. Held items are drawn from the bag
+and selected party first, then from Pokemon remaining in the PC if necessary.
+Every written party member has
 its move PP restored to maximum, including stored PP Ups; empty move slots stay
 at 0 PP. Pokemon remaining in the PC keep their existing PP.
 Fainted party Pokemon (0 HP) are never

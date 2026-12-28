@@ -33,7 +33,7 @@ function identityKey(identity: SnapshotPokemon['identity']): string {
   return `${identity.originalTrainerId}:${identity.personality}`;
 }
 
-function setHeldItemAndRestorePp(raw: Uint8Array, item: number, moves: SnapshotPokemon['moves']): void {
+function setHeldItem(raw: Uint8Array, item: number, moves?: SnapshotPokemon['moves']): void {
   const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   const personality = view.getUint32(0, true);
   const key = personality ^ view.getUint32(4, true);
@@ -45,7 +45,7 @@ function setHeldItemAndRestorePp(raw: Uint8Array, item: number, moves: SnapshotP
   const growth = order[0] * 12;
   const attacks = order[1] * 12;
   secure.setUint16(growth + 2, item, true);
-  for (const move of moves) {
+  for (const move of moves ?? []) {
     if (move.maxPp === null) throw new Error('Cannot restore PP without a known maximum.');
     secure.setUint8(attacks + 8 + move.slot, move.maxPp);
   }
@@ -99,6 +99,15 @@ export function writePartyToMemory(input: Uint8Array, request: PartyWriteRequest
     memory.bytes(boxAddress(mon.location.box, mon.location.slot), 80).fill(0);
   }
   displaced.forEach((mon, index) => put(free[index], Uint8Array.from(mon.rawRecord.slice(0, 80))));
+  const donors = [
+    ...displaced.map((mon, index) => ({mon, address: free[index]})),
+    ...snapshot.player.boxes.flatMap(box => box.pokemon)
+      .filter(mon => !keys.includes(identityKey(mon.identity)))
+      .map(mon => {
+        if (mon.location.kind !== 'box') throw new Error('Invalid boxed Pokemon location.');
+        return {mon, address: boxAddress(mon.location.box, mon.location.slot)};
+      }),
+  ];
 
   const balances = new Map<number, number>();
   for (const {mon, item} of desired) {
@@ -112,8 +121,15 @@ export function writePartyToMemory(input: Uint8Array, request: PartyWriteRequest
     const slots = pocket.items.map(entry => ({id: entry.item.id, quantity: entry.quantity}));
     for (const [id, delta] of changes) {
       const existing = slots.find(entry => entry.id === id);
-      const quantity = (existing?.quantity ?? 0) + delta;
-      if (quantity < 0) throw new Error(`Not enough ${data.item(id)!.name} in the bag or selected party.`);
+      let quantity = (existing?.quantity ?? 0) + delta;
+      if (quantity < 0) {
+        for (const donor of donors) {
+          if (donor.mon.heldItem?.id !== id) continue;
+          setHeldItem(memory.bytes(donor.address, 80), 0);
+          if (++quantity === 0) break;
+        }
+      }
+      if (quantity < 0) throw new Error(`Not enough ${data.item(id)!.name} in the bag or owned Pokemon.`);
       if (quantity > 999) throw new Error(`Returning ${data.item(id)!.name} would exceed the bag stack limit.`);
       if (existing) existing.quantity = quantity;
       else if (quantity) slots.push({id, quantity});
@@ -132,7 +148,7 @@ export function writePartyToMemory(input: Uint8Array, request: PartyWriteRequest
     raw.set(mon.rawRecord);
     applyPokecenterNickname(raw, slot);
     const view = new DataView(raw.buffer);
-    setHeldItemAndRestorePp(raw, item, mon.moves);
+    setHeldItem(raw, item, mon.moves);
     if (mon.location.kind === 'box') {
       raw[84] = mon.level;
       raw[85] = 255;
