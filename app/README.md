@@ -139,7 +139,8 @@ The writer moves existing Pokemon between the party and PC without duplicating
 them, preferring vacated PC slots for displaced party members. It applies held
 items from the saved sets (and the current item control for the selected party
 member), balancing changes against the bag and selected Pokemon's held items.
-Unrelated boxed Pokemon and their items are untouched. Missing items, full
+If needed, it takes additional copies from Pokemon remaining in the PC, including
+displaced party members. Bag copies are used first; other boxed items are untouched. Missing items, full
 PC/bag storage, unsupported items and ambiguous Pokemon identities stop the write.
 Imported mega-form aliases refer to the same original Pokemon, not a second copy.
 

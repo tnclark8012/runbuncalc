@@ -56,7 +56,7 @@ function fixture() {
   bytes.set(gbaText('Fainted'), offset(STORAGE + 0x8344 + 2 * 9));
   u8(STORAGE + 0x83C2 + 2, 7);
 
-  const writePokemon = (address: number, personality = 0, party = true, pp = 12, ppBonuses = 0, moves = [1]) => {
+  const writePokemon = (address: number, personality = 0, party = true, pp = 12, ppBonuses = 0, moves = [1], item = 1) => {
     const size = party ? 100 : 80;
     bytes.fill(0, offset(address), offset(address) + size);
     u32(address, personality);
@@ -68,7 +68,7 @@ function fixture() {
     const logical = new Uint8Array(48);
     const data = new DataView(logical.buffer);
     data.setUint16(0, 1, true);
-    data.setUint16(2, 1, true);
+    data.setUint16(2, item, true);
     data.setUint32(4, 117360, true);
     data.setUint8(8, ppBonuses);
     data.setUint8(9, 70);
@@ -350,6 +350,69 @@ describe('Run & Bun John GBA decoder', () => {
         }));
         expect(after.player.party.map(mon => mon.heldItem?.name ?? '')).toEqual(['Poke Ball', '']);
         expect(after.player.itemTotals).toEqual(snap.player.itemTotals);
+      });
+
+      it('takes only needed held items from boxed Pokemon without changing their other attributes', () => {
+        for (let personality = 0; personality < 24; personality++) {
+          const f = fixture();
+          f.writePokemon(PARTY, 100, true, 12, 0, [1], 0);
+          f.writePokemon(BOX, personality, false, 1);
+          f.u16(SB1 + 0x7A4, 0);
+          f.u16(SB1 + 0x7A4 + 2, QUANTITY_KEY);
+          const before = decodeRunAndBunMemory(f.bytes);
+          const donor = before.player.boxes[2].pokemon[0];
+          const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {
+            party: [{identity: before.player.party[0].identity, item: 'Poke Ball'}], selected: null,
+          }));
+          const boxed = after.player.boxes[2].pokemon[0];
+          expect(after.player.party[0].heldItem?.name).toBe('Poke Ball');
+          expect(boxed.heldItem).toBeNull();
+          expect({...boxed, heldItem: donor.heldItem, rawRecord: donor.rawRecord}).toEqual(donor);
+          const itemOffset = 34 + PHYSICAL_ORDERS[personality % 24].indexOf(0) * 12;
+          boxed.rawRecord.forEach((byte, index) => {
+            if (index !== 28 && index !== 29 && index !== itemOffset && index !== itemOffset + 1) {
+              expect(byte).toBe(donor.rawRecord[index]);
+            }
+          });
+          expect(after.player.itemTotals).toEqual(before.player.itemTotals);
+        }
+      });
+
+      it('uses the bag before boxed items and rejects requests exceeding all owned copies', () => {
+        const f = fixture();
+        f.writePokemon(PARTY, 100, true, 12, 0, [1], 0);
+        f.writePokemon(PARTY + 100, 101, true, 12, 0, [1], 0);
+        f.u8(0x02023A95, 2);
+        f.u16(SB1 + 0x7A4 + 2, 1 ^ QUANTITY_KEY);
+        const before = decodeRunAndBunMemory(f.bytes);
+        const party = before.player.party.map(mon => ({identity: mon.identity, item: 'Poke Ball'}));
+        const afterOne = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {party: [party[0], {...party[1], item: ''}], selected: null}));
+        expect(afterOne.player.boxes[2].pokemon[0].rawRecord).toEqual(before.player.boxes[2].pokemon[0].rawRecord);
+        const afterTwo = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {party, selected: null}));
+        expect(afterTwo.player.party.map(mon => mon.heldItem?.name)).toEqual(['Poke Ball', 'Poke Ball']);
+        expect(afterTwo.player.boxes[2].pokemon[0].heldItem).toBeNull();
+        expect(afterTwo.player.itemTotals[0].total).toBe(before.player.itemTotals[0].total);
+        f.u16(SB1 + 0x7A4, 0);
+        f.u16(SB1 + 0x7A4 + 2, QUANTITY_KEY);
+        const original = new Uint8Array(f.bytes);
+        expect(() => writePartyToMemory(f.bytes, {party, selected: null})).toThrow('Not enough Poke Ball');
+        expect(f.bytes).toEqual(original);
+      });
+
+      it('can take an item from a displaced party member in a PC swap', () => {
+        const f = fixture();
+        f.writePokemon(BOX, 23, false, 1, 0, [1], 0);
+        f.u16(SB1 + 0x7A4, 0);
+        f.u16(SB1 + 0x7A4 + 2, QUANTITY_KEY);
+        const before = decodeRunAndBunMemory(f.bytes);
+        const after = decodeRunAndBunMemory(writePartyToMemory(f.bytes, {
+          party: [{identity: before.player.boxes[2].pokemon[0].identity, item: 'Poke Ball'}], selected: null,
+        }));
+        const displaced = after.player.boxes[2].pokemon[0];
+        expect(displaced.identity).toEqual(before.player.party[0].identity);
+        expect(displaced.heldItem).toBeNull();
+        expect(displaced.moves).toEqual(before.player.party[0].moves);
+        expect(after.player.itemTotals).toEqual(before.player.itemTotals);
       });
 
       it('rejects invalid party membership, missing items and out-of-range HP without mutating its input', () => {
