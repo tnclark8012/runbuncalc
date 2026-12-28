@@ -976,7 +976,9 @@ function getMoveDetails(moveInfo, species, ability, item, useMax) {
 	var moveName = moveInfo.find("select.move-selector").val();
 	var isZMove = gen > 6 && moveInfo.find("input.move-z").prop("checked");
 	var isCrit = moveInfo.find(".move-crit").prop("checked");
-	var hits = +moveInfo.find(".move-hits").val();
+	var moveData = moves[moveName];
+	// Fixed multi-hit moves (e.g. Triple Axel) always hit a set number of times, even with Skill Link.
+	var hits = moveData && typeof moveData.multihit === 'number' ? moveData.multihit : +moveInfo.find(".move-hits").val();
 	var timesUsed = +moveInfo.find(".stat-drops").val();
 	var timesUsedWithMetronome = moveInfo.find(".metronome").is(':visible') ? +moveInfo.find(".metronome").val() : 1;
 	var overrides = {
