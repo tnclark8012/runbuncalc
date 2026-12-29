@@ -50,6 +50,21 @@ public final class WebUpdatesPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void relaunch(PluginCall call) {
+        if (checking.get()) {
+            call.reject("An update check is still running.", "BUSY");
+            return;
+        }
+        if (updates.state().getString("pending", "").isEmpty()) {
+            call.reject("No downloaded update is waiting to be applied.", "NO_PENDING_UPDATE");
+            return;
+        }
+        call.resolve();
+        // Recreating the activity reloads the bridge, which activates the pending version.
+        getActivity().runOnUiThread(() -> getActivity().recreate());
+    }
+
+    @PluginMethod
     public void check(PluginCall call) {
         if (!checking.compareAndSet(false, true)) {
             if (call != null) call.reject("An update check is already running.", "BUSY");

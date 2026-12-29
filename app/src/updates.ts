@@ -13,6 +13,7 @@ interface WebUpdatesPlugin {
   ready(): Promise<void>;
   getState(): Promise<WebUpdateState>;
   check(): Promise<WebUpdateState>;
+  relaunch(): Promise<void>;
 }
 
 export const supportsWebUpdates = Capacitor.getPlatform() === 'android'

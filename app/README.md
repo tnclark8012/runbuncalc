@@ -249,8 +249,9 @@ verified using the pinned Ed25519 public key, native compatibility generation,
 archive size, and SHA-256, then extracted into app-private storage with path,
 file-count, and expanded-size limits.
 
-Updates never replace an open calculator. Fully close and reopen the app to
-activate a staged update. The first launch must acknowledge calculator
+Updates never replace an open calculator automatically. Fully close and reopen
+the app, or tap **Relaunch to apply update** in settings once a download is
+pending, to activate a staged update. The first launch must acknowledge calculator
 initialization within 30 foreground seconds; otherwise the app restores the
 previous working download or the calculator bundled in the APK. Killing the app
 before that acknowledgement also rolls back on the next launch. A failed
