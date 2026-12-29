@@ -19,6 +19,12 @@ export const RIVAL_STAGES = [
   ],
 ] as const satisfies readonly (readonly { trainerName: TrainerNames; gameTrainerIds: readonly [number, number] }[])[];
 
+export const OPTIONAL_ROUTE_TRAINERS = [
+  'Bird Keeper Josue & Andres',
+  'Cool Trainer Carolina & Cory',
+  'Ruin Maniac Garrison & Jani',
+] as const satisfies readonly TrainerNames[];
+
 // Unique ordered party matches and trainer-battle operands in the reference ROM.
 // Pairs preserve the documented combined party order; see docs/research/trainer-progress.md.
 export const VERIFIED_TRAINER_IDS: Readonly<Partial<Record<TrainerNames, readonly number[]>>> = {
