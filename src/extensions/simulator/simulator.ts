@@ -185,7 +185,8 @@ export class BattleSimulator {
 			}
 		}
 
-		return highestScoringMoves[0];
+		// The AI picks randomly between tied moves, so assume the one that hurts the player most.
+		return highestScoringMoves.reduce((worst, score) => totalHighestRollDamage(score) > totalHighestRollDamage(worst) ? score : worst);
 	}
 
 	private calculatePlayerMove(playerResults: Result[]): MoveResult {
@@ -228,6 +229,10 @@ export class BattleSimulator {
 
 		return playerChosenMove.result;
 	}
+}
+
+function totalHighestRollDamage(score: MoveScore): number {
+	return combinePerHitDamageRolls(score.move.highestRollPerHitDamage);
 }
 
 function applyEndOfTurnEffects(pokemon: Pokemon): void {

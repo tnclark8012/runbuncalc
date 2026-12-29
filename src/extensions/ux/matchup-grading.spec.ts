@@ -278,6 +278,19 @@ describe('gradeMatchup', () => {
 			expect(result.code).toBe(MatchupResultCode.Neutral);
 		});
 	});
+
+	test('assumes the CPU picks the worst of its tied moves for the player (#239)', () => {
+		// Hydro Pump and Focus Blast both KO and tie, but only Focus Blast still KOs after Knock Off removes Life Orb.
+		const golduck = OpposingTrainer('Psychic Kayla').find(pokemon => pokemon.name === 'Golduck')!;
+		const absol = new Pokemon(8, 'Absol-Mega', {
+			level: 76, ability: 'Magic Bounce', nature: 'Impish',
+			ivs: { hp: 23, atk: 26, def: 4, spa: 17, spd: 0, spe: 14 },
+			moves: ['Knock Off', 'Sucker Punch', 'Play Rough', 'Wish'],
+		});
+		const result = gradeMatchup(gen, absol, golduck, new Field(), { cpuIsLead: true });
+		expect(result.playerWon).toBe(false);
+		expect(result.code).toBe(MatchupResultCode.GetsOneHitKOd);
+	});
 });
 
 describe('getBestResult', () => {
