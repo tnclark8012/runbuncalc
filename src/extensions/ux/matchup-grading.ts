@@ -42,15 +42,13 @@ export interface GradeMatchupOptions {
 }
 
 export function gradeMatchup(gen: Generation, player: Pokemon, cpu: Pokemon, field: Field, options: GradeMatchupOptions = {}): CalculationColor {
-	const playerSpeed = player.stats.spe;
-	const cpuSpeed = cpu.stats.spe;
-	const speed: SpeedTier = playerSpeed > cpuSpeed ? 'F' : playerSpeed < cpuSpeed ? 'S' : 'T';
-
 	const playerSwitchingIn = !options.cpuIsLead;
 	const simulatedPlayer = withGutsActivated(player);
 	const playerStartedBurned = simulatedPlayer.hasStatus('brn');
 	const simulator = new BattleSimulator(gen, simulatedPlayer, withoutOrbStatus(cpu), field, gradingCpuRng);
 	const result = simulator.getResult({ playerSwitchingIn });
+	const { openingSpeedDifference } = result;
+	const speed: SpeedTier = openingSpeedDifference > 0 ? 'F' : openingSpeedDifference < 0 ? 'S' : 'T';
 	const playerWon = result.winner.equals(player);
 	// Switching in only gives the CPU a free hit, so only later turns are contested.
 	const contestedTurns = playerSwitchingIn ? result.turnOutcomes.slice(1) : result.turnOutcomes;
