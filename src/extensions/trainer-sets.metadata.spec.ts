@@ -134,6 +134,19 @@ describe('trainer healing availability', () => {
       });
     });
 
+    it('skips the optional Mega double battles in documented-route progression', () => {
+      const optionalBattleTrainerIds = new Set([738, 737, 741, 740, 547, 418]);
+      const facts = progress(
+        Array.from({ length: 864 }, (_, id) => id).filter(id => !optionalBattleTrainerIds.has(id)),
+        { starterChoice: 0, playerGender: 0 },
+      );
+
+      expect(resolveNextRequiredCalculatorTrainer(facts)).toEqual({
+        status: 'unknown',
+        reason: expect.stringContaining('Aqua Leader Archie Mt Pyre'),
+      });
+    });
+
     it('blocks preparation conservatively only while a documented consecutive group has an unfinished prefix', () => {
       expect(getSnapshotHealingAvailability(progress([20]))).toMatchObject({
         healing: 'unavailable', pokecenter: 'unavailable', gauntlet: 'unfinished',

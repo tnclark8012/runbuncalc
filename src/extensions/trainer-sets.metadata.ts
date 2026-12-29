@@ -2,7 +2,9 @@ import { getTrainerIndexByTrainerName, getTrainerNameByTrainerIndex } from "./tr
 import type { TrainerNames } from "./trainer-sets.data";
 import type { FieldState } from "./ux/store/fieldSlice";
 import type { RunAndBunProgress } from "../exporter/run-and-bun/progress";
-import { RIVAL_STAGES, VERIFIED_TRAINER_IDS } from "./trainer-progress.data";
+import { OPTIONAL_ROUTE_TRAINERS, RIVAL_STAGES, VERIFIED_TRAINER_IDS } from "./trainer-progress.data";
+
+const optionalRouteTrainers = new Set<string>(OPTIONAL_ROUTE_TRAINERS);
 
 export interface TrainerGauntlet {
   startingTrainerName: TrainerNames;
@@ -54,6 +56,7 @@ export function resolveNextRequiredCalculatorTrainer(progress: RunAndBunProgress
     if (!trainerName) {
       return { status: 'unknown', reason: 'No further verified documented-route encounter.' };
     }
+    if (optionalRouteTrainers.has(trainerName)) continue;
     const rivalStage = RIVAL_STAGES.find(stage => stage.some(variant => variant.trainerName === trainerName));
     let gameTrainerIds: readonly number[] | undefined;
     if (rivalStage) {

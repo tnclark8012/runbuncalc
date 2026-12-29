@@ -145,7 +145,7 @@ The list has mutually exclusive rival-team variants at Cycling Road, Bridge and 
 Represent progression as an ordered list of **encounter stages**, with explicit alternative branches, optionality and verified completion predicates; retain exact game IDs separately from calculator names.
 
 1. Decode factual defeated state independently of the currently displayed/planned opponent.
-2. Ignore explicitly optional stages for automatic advancement; keep them manually selectable.
+2. Ignore explicitly optional stages for automatic advancement; keep them manually selectable. In particular, skip the optional double battles `Bird Keeper Josue & Andres` (Mega Beedrill), `Cool Trainer Carolina & Cory` (Mega Lopunny), and `Ruin Maniac Garrison & Jani` (Mega Audino).
 3. Resolve branch variants using verified script/story/starter state, not an arbitrary ordering of team variants.
 4. Search the curated required-stage order for the **earliest incomplete applicable stage**. Later completed gym trainers must not advance past an earlier incomplete stage.
 5. Unknown requiredness, unmapped completion, or an unresolved applicable branch blocks a confident jump; return an explicit unresolved result and retain the user's current selection.
