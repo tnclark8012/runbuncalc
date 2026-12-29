@@ -139,9 +139,10 @@ export function getCpuMoveConsiderations(cpuResults: MoveResult[], playerMove: M
     const playerMon = cpuResults[0].defender;
     const aiMonPosition = state.cpu.getActivePokemon(aiMon) || new PokemonPosition(aiMon, true);
     const aiPartner = state.cpu.active.find(p => !p.pokemon.equals(aiMon))?.pokemon;
-    const finalAISpeed = getFinalSpeed(aiMon, state.cpuField, state.cpuSide);
+    // Both combatants' calculated stats already account for weather suppression.
+    const finalAISpeed = aiMon.stats.spe;
+    const finalPlayerSpeed = playerMon.stats.spe;
     const finalAIPartnerSpeed = aiPartner && getFinalSpeed(aiPartner, state.cpuField, state.cpuSide);
-    const finalPlayerSpeed = getFinalSpeed(playerMon, state.playerField, state.playerSide);
     const aiIsFaster: boolean = finalAISpeed >= finalPlayerSpeed;
     const aiPartnerIsFaster: boolean | undefined = aiPartner && finalAIPartnerSpeed! >= finalPlayerSpeed;
     const aiIsFasterAfterPlayerParalysis = !playerMon.hasStatus('par') && finalAISpeed > finalPlayerSpeed * 0.5;

@@ -26,6 +26,63 @@ const paras = () => new Pokemon(8, 'Paras', {
 });
 
 describe('gradeMatchup', () => {
+	describe('effective speed', () => {
+		const lead = { cpuIsLead: true };
+		const duelist = (name: string, ability?: string) => new Pokemon(8, name, {
+			level: 50, ability, curHP: 1, moves: ['Body Slam'],
+		});
+
+		test.each([
+			{ species: 'Golduck', ability: 'Swift Swim', weather: 'Rain' },
+			{ species: 'Stoutland', ability: 'Sand Rush', weather: 'Sand' },
+			{ species: 'Venusaur', ability: 'Chlorophyll', weather: 'Sun' },
+			{ species: 'Beartic', ability: 'Slush Rush', weather: 'Hail' },
+		] as const)('$ability flips the speed border and winner in $weather', ({ species, ability, weather }) => {
+			const player = duelist(species, ability);
+			const cpu = duelist('Garchomp');
+
+			expect(gradeMatchup(gen, player, cpu, new Field(), lead)).toMatchObject({
+				speed: 'S', playerWon: false, code: MatchupResultCode.GetsOneHitKOd,
+			});
+			expect(gradeMatchup(gen, player, cpu, new Field({ weather }), lead)).toMatchObject({
+				speed: 'F', playerWon: true, code: MatchupResultCode.SwitchAndFastKO,
+			});
+		});
+
+		test('Air Lock prevents Swift Swim from changing turn order in rain', () => {
+			const player = duelist('Golduck', 'Swift Swim');
+			const cpu = duelist('Rayquaza', 'Air Lock');
+			const rain = new Field({ weather: 'Rain' });
+
+			expect(gradeMatchup(gen, player, cpu, rain, lead)).toMatchObject({
+				speed: 'S', playerWon: false, code: MatchupResultCode.GetsOneHitKOd,
+			});
+			expect(rain.weather).toBe('Rain');
+		});
+
+		test('the CPU goes for the OHKO instead of priority when Air Lock makes it faster', () => {
+			// Only Dragon Ascent KOs Golduck from 90 HP; Extreme Speed gives Golduck a turn to KO back.
+			const player = duelist('Golduck', 'Swift Swim').clone({ curHP: 90 });
+			const cpu = new Pokemon(8, 'Rayquaza', {
+				level: 50, ability: 'Air Lock', curHP: 1, moves: ['Dragon Ascent', 'Extreme Speed'],
+			});
+
+			expect(gradeMatchup(gen, player, cpu, new Field({ weather: 'Rain' }), lead)).toMatchObject({
+				speed: 'S', playerWon: false, code: MatchupResultCode.GetsOneHitKOd,
+			});
+		});
+
+		test('opposing Tailwind breaks an otherwise equal speed tie', () => {
+			const player = duelist('Golduck');
+			const cpu = duelist('Golduck');
+			const field = new Field();
+			expect(gradeMatchup(gen, player, cpu, field, lead).speed).toBe('T');
+
+			field.defenderSide.isTailwind = true;
+			expect(gradeMatchup(gen, player, cpu, field, lead).speed).toBe('S');
+		});
+	});
+
 	test('grades a multi-turn loss with the simulator', () => {
 		const result = gradeMatchup(gen, prinplup(), mienfoo(), new Field());
 		expect(result.playerWon).toBe(false);

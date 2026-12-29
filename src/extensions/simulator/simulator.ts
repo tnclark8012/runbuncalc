@@ -7,11 +7,13 @@ import { ActivePokemon, BattleFieldState, CpuTrainer, MoveResult, PlayerMoveCons
 import { applyTerrainFromMove, executeMove } from './phases/battle/execute-move';
 import { CpuSwitchStrategy } from './switchStrategy.cpu';
 import { PartyOrderSwitchStrategy } from './switchStrategy.partyOrder';
-import { applyBoost, applyDownload, combinePerHitDamageRolls, getFinalSpeed } from './utils';
+import { applyBoost, applyDownload, combinePerHitDamageRolls } from './utils';
 
 export interface BattleResult {
 	winner: Pokemon;
 	turnOutcomes: TurnOutcome[];
+	/** Player Speed minus CPU Speed before either side acts. */
+	openingSpeedDifference: number;
 }
 
 export interface SimulationOptions {
@@ -60,8 +62,10 @@ export class BattleSimulator {
 		};
 
 		this.currentTurnState = this.originalState.clone();
+		let openingSpeedDifference: number | undefined;
 		do {
-			let turnOutcome = this.simulateTurn(resolvedOptions.playerSwitchingIn);
+			const { turnOutcome, speedDifference } = this.simulateTurn(resolvedOptions.playerSwitchingIn);
+			openingSpeedDifference ??= speedDifference;
 			this.turns.push(turnOutcome);
 			
 			this.currentTurnState = turnOutcome.endOfTurnState.clone();
@@ -82,24 +86,29 @@ export class BattleSimulator {
 
 		return {
 			turnOutcomes: this.turns,
+			openingSpeedDifference,
 			winner: outcome.endOfTurnState.cpu.active[0].pokemon.curHP() > outcome.endOfTurnState.player.active[0].pokemon.curHP() || 
 			(lastMover?.equals(battleState.cpu.active[0].pokemon) && battleState.cpu.active[0].pokemon.curHP() == 0 && battleState.player.active[0].pokemon.curHP() == 0) ? battleState.cpu.active[0].pokemon : battleState.player.active[0].pokemon
 		}
 	}
 
-	private simulateTurn(playerSwitchingIn?: boolean): TurnOutcome  {
+	private simulateTurn(playerSwitchingIn?: boolean): { turnOutcome: TurnOutcome; speedDifference: number } {
 		applyStartOfTurnEffects(this.currentTurnState);
 		let playerPokemon = this.currentTurnState.player.active[0];
 		let cpuPokemon = this.currentTurnState.cpu.active[0];
 		let playerDamageResults = calculateAllMoves(this.gen, playerPokemon.pokemon, cpuPokemon.pokemon, this.currentTurnState.playerField);
 		let cpuDamageResults = calculateAllMoves(this.gen, cpuPokemon.pokemon, playerPokemon.pokemon, this.currentTurnState.cpuField);
+		// The calc has already applied both sides' Speed modifiers, including weather suppression.
+		const { attacker, defender } = playerDamageResults[0];
+		const speedDifference = attacker.stats.spe - defender.stats.spe;
 		let cpuAssumedPlayerMove = findHighestDamageMove(toMoveResults(playerDamageResults));
 		let cpuMove = this.calculateCpuMove(cpuDamageResults, cpuAssumedPlayerMove).move;
 		
 		// Not currently accounting for the fact that the player can predict the CPU
 		let naivePlayerMoveBasedOnStartingTurnState = this.calculatePlayerMove(playerDamageResults);
 
-		let firstMove = BattleSimulator.resolveTurnOrder(naivePlayerMoveBasedOnStartingTurnState, cpuMove, this.currentTurnState);
+		const priorityDifference = naivePlayerMoveBasedOnStartingTurnState.move.priority - cpuMove.move.priority;
+		const playerMovesFirst = (priorityDifference || speedDifference) > 0;
 		let actions: MoveResult[] = [];
 
 		const moveCPU = () => {
@@ -125,7 +134,7 @@ export class BattleSimulator {
 		if (playerSwitchingIn) {
 			moveCPU();
 		}
-		else if (firstMove === naivePlayerMoveBasedOnStartingTurnState) {
+		else if (playerMovesFirst) {
 			movePlayer(naivePlayerMoveBasedOnStartingTurnState);
 			moveCPU();
 		}
@@ -142,14 +151,17 @@ export class BattleSimulator {
 		applyEndOfTurnEffects(cpuPokemon.pokemon);
 
 		return {
-			actions,
-			turnNumber: this.turns.length,
-			endOfTurnState: new BattleFieldState(
-				this.currentTurnState.player.clone(),
-				this.currentTurnState.cpu.clone(),
-				this.currentTurnState.playerField.clone(),
-				this.turns.length
-			)
+			speedDifference,
+			turnOutcome: {
+				actions,
+				turnNumber: this.turns.length,
+				endOfTurnState: new BattleFieldState(
+					this.currentTurnState.player.clone(),
+					this.currentTurnState.cpu.clone(),
+					this.currentTurnState.playerField.clone(),
+					this.turns.length
+				)
+			}
 		};
 	}
 
@@ -215,21 +227,6 @@ export class BattleSimulator {
 		}
 
 		return playerChosenMove.result;
-	}
-
-	private static resolveTurnOrder(playerMove: MoveResult, cpuMove: MoveResult, state: BattleFieldState): MoveResult {
-		const playerPriority = playerMove.move.priority,
-			cpuPriority = cpuMove.move.priority,
-			playerSpeed = getFinalSpeed(playerMove.attacker, state.playerField, state.playerSide),
-			cpuSpeed = getFinalSpeed(cpuMove.attacker, state.cpuField, state.cpuSide);
-		
-		if (playerPriority == cpuPriority)
-			return playerSpeed > cpuSpeed ? playerMove : cpuMove;
-
-		if (playerPriority > cpuPriority)
-			return playerMove;
-
-		return cpuMove;
 	}
 }
 
