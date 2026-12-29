@@ -35,5 +35,15 @@ export function useWebUpdates() {
       setBusy(false);
     }
   };
-  return {supported: supportsWebUpdates, state, error, busy: busy || !!state?.checking, check};
+  const relaunch = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await webUpdates.relaunch();
+    } catch (failure) {
+      setError(describeSaveError(failure));
+      setBusy(false);
+    }
+  };
+  return {supported: supportsWebUpdates, state, error, busy: busy || !!state?.checking, check, relaunch};
 }
