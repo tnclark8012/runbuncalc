@@ -130,6 +130,20 @@ index 0e1870a..f411366 100644
  export { STATS, Stats } from './stats';
 +export { toID } from './util';
 +
+diff --git a/node_modules/@smogon/calc/dist/mechanics/gen789.js b/node_modules/@smogon/calc/dist/mechanics/gen789.js
+index d2c9135..ed24669 100644
+--- a/node_modules/@smogon/calc/dist/mechanics/gen789.js
++++ b/node_modules/@smogon/calc/dist/mechanics/gen789.js
+@@ -1172,6 +1172,9 @@ function calculateDfModsSMSSSV(gen, attacker, defender, move, field, desc, isCri
+         }
+         dfMods.push(3072);
+     }
++    if (gen.num === 8 && move.named('Explosion', 'Self-Destruct', 'Misty Explosion')) {
++        dfMods.push(2048);
++    }
+     if ((0, util_2.isQPActive)(defender, field)) {
+         if ((hitsPhysical && (0, util_2.getQPBoostedStat)(defender) === 'def') ||
+             (!hitsPhysical && (0, util_2.getQPBoostedStat)(defender) === 'spd')) {
 diff --git a/node_modules/@smogon/calc/dist/pokemon.d.ts b/node_modules/@smogon/calc/dist/pokemon.d.ts
 index b186309..a112998 100644
 --- a/node_modules/@smogon/calc/dist/pokemon.d.ts

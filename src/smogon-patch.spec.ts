@@ -1,4 +1,4 @@
-import { Field, Pokemon, Side } from "@smogon/calc";
+import { calculate, Field, Move, Pokemon, Side } from "@smogon/calc";
 
 describe('@smogon/calc patch', () => {
   describe('Pokemon', () => {
@@ -38,6 +38,44 @@ describe('@smogon/calc patch', () => {
 
       const copy = side.clone();
       expect(copy.isStickyWebs).toBe(true);
+    });
+  });
+
+  describe('self-KO move damage', () => {
+    const attacker = () => new Pokemon(8, 'Qwilfish', {
+      level: 74,
+      nature: 'Mild',
+      ability: 'Intimidate',
+      ivs: { hp: 6, atk: 26, def: 10, spa: 24, spd: 29, spe: 21 },
+      evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+    });
+    const defender = (ability = 'Unseen Fist') => new Pokemon(8, 'Urshifu-Rapid-Strike', {
+      level: 76,
+      nature: 'Adamant',
+      ability,
+      evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+    });
+
+    it.each([
+      ['Explosion', [181, 213]],
+      ['Self-Destruct', [144, 170]],
+      ['Misty Explosion', [154, 182]],
+      ['Liquidation', [31, 37]],
+    ] as const)('%s uses the appropriate defense in doubles', (name, range) => {
+      const result = calculate(8, attacker(), defender(), new Move(8, name), new Field({ gameType: 'Doubles' }));
+      expect(result.range()).toEqual(range);
+    });
+
+    it('combines the modifier with defense-boosting abilities', () => {
+      const target = defender('Fur Coat');
+      const result = calculate(8, attacker(), target, new Move(8, 'Explosion'), new Field({ gameType: 'Doubles' }));
+      expect(result.range()).toEqual([90, 107]);
+    });
+
+    it('does not change Explosion in other generations', () => {
+      const result = calculate(7, new Pokemon(7, 'Mew'), new Pokemon(7, 'Mew'), new Move(7, 'Explosion'));
+      const halvedDefense = calculate(7, new Pokemon(7, 'Mew'), new Pokemon(7, 'Mew', { boosts: { def: -2 } }), new Move(7, 'Explosion'));
+      expect(result.range()[1]).toBeLessThan(halvedDefense.range()[0]);
     });
   });
 });
