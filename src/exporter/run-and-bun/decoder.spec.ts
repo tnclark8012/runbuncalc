@@ -81,6 +81,7 @@ function fixture() {
       data.setUint8(20 + slot, move ? pp : 0);
     });
     logical.set([4, 8, 12, 16, 20, 24], 24);
+    logical[37] = 16;
     data.setUint32(40, ((1 << 1) | (2 << 6) | (3 << 11) | (4 << 16) | (5 << 21) | (6 << 26)) >>> 0, true);
     const shuffled = new Uint8Array(48);
     PHYSICAL_ORDERS[personality % 24].forEach((logicalIndex, physicalIndex) =>
@@ -127,6 +128,8 @@ describe('Run & Bun John GBA decoder', () => {
     const snapshot = decodeRunAndBunMemory(f.bytes);
     const player = snapshot.player;
     expect(player.party).toHaveLength(1);
+    expect(player.party[0].metLocation).toBe(16);
+    expect(player.boxes[2].pokemon[0].metLocation).toBe(16);
     expect(player.party[0].condition).toMatchObject({ hp: 90, majorStatusRaw: 8, source: 'party-memory' });
     expect(player.party[0].ivs).toEqual({ hp: 1, attack: 2, defense: 3, speed: 4, specialAttack: 5, specialDefense: 6 });
     expect(player.boxes[2]).toMatchObject({ name: 'Fainted', wallpaperId: 7 });
