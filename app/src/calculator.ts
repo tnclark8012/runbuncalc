@@ -139,7 +139,6 @@ if (supportsSaveAccess) {
   };
   window.addEventListener('focus', onReturn);
   document.addEventListener('visibilitychange', onReturn);
-  window.setInterval(() => { if (!document.hidden) void refreshWriteButton(); }, 2000);
   // The calculator page script loads after window.extensions; wait for it before the first auto-load.
   window.addEventListener('runbuncalc:ready', onReturn, {once: true});
   void refreshWriteButton();
