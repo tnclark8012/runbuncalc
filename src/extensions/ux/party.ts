@@ -1,8 +1,6 @@
 import { formatAllPokemon, parseSaveFile, RomType } from "../../exporter";
 import { parseSetCollectionJson } from "../core/collection-import";
-import { findPathForParty } from "../../worker/worker.client";
 import { addToParty, getActiveCollection, getActiveSets, getParty, getSetCollection, removeFromParty, saveActiveCollectionName, saveActiveSets, saveSetCollection } from "../core/storage";
-import { getTrainerNameByPokemonIndex } from "../trainer-sets";
 import { snapshotOwnedItems } from "../../exporter/run-and-bun/owned-items";
 import { toID } from "@smogon/calc";
 
@@ -15,7 +13,6 @@ export function initializePartyControls(): void {
 	trainerSection.insertAdjacentHTML('afterbegin', `
     <div style="display: flex; justify-content: space-between;">
       <button class="move-to-party">Move to Party</button>
-	  <button class="check-party">Check Party</button>
       <button class="move-to-box">Move to Box</button>
     </div>
 `);
@@ -23,16 +20,6 @@ export function initializePartyControls(): void {
 	// Then add event listeners
 	trainerSection.querySelector('.move-to-party')?.addEventListener('click', promoteCurrentPokemonToParty);
 	trainerSection.querySelector('.move-to-box')?.addEventListener('click', demoteCurrentPokemonToBox);
-	trainerSection.querySelector('.check-party')?.addEventListener('click', async () => {
-		const outputElement = document.querySelector<HTMLTextAreaElement>('textarea.import-team-text')!;
-		outputElement.value = "Checking...";
-		try {
-			const path = await findPathForParty(getTrainerNameByPokemonIndex(nextTrainerId - 1), getActiveCollection());
-			outputElement.value = `${path}`;
-		} catch (error) {
-			outputElement.value = `Error: ${error}`;
-		}
-	});
 }
 
 export function initializeImportExportControls(): void {

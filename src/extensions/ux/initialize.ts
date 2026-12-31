@@ -4,6 +4,7 @@ import { updateSets } from "../simulator/utils";
 import { initializeCalcCustomization } from "./calc-customization";
 import { initializeImportExportControls, initializePartyControls, refreshPlayerPokedex } from "./party";
 import { initializeBugReport } from './bug-report/report';
+import { initializeTrainerNotes } from './trainer-notes';
 
 export function initializeUx(): void {
   initializeBugReport();
@@ -11,6 +12,7 @@ export function initializeUx(): void {
   initializeCollectionSelection();
   adjustTabOrders(); 
   initializePartyControls();
+  initializeTrainerNotes();
   refreshPlayerPokedex();
   initializeImportExportControls();
   initializeCalcCustomization();

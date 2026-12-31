@@ -1028,15 +1028,13 @@
                 <button id="open-note">Open Notes</button>
             </fieldset>
         </div>
-        <div aria-label="Import team" role="region">
+        <div aria-label="Trainer battle notes" role="region">
             <fieldset class="poke-import">
-                <legend align="center">Import / Export</legend>
-                <div id="import-1_wrapper" class="dataTables_wrapper no-footer">
-                    <form class="import-team">
-                        <textarea class="import-team-text"></textarea>
-                        <!--<button style='position:absolute' class='bs-btn bs-btn-default'>Import</button>-->
-                    </form>
-                </div>
+                <legend align="center">Trainer Battle Notes</legend>
+                <label for="trainer-battle-notes" id="trainer-battle-notes-label">Trainer battle notes</label>
+                <textarea id="trainer-battle-notes" disabled aria-describedby="trainer-battle-notes-status"></textarea>
+                <p id="trainer-battle-notes-status" role="status" aria-live="polite"></p>
+                <button id="import" type="button" class="bs-btn bs-btn-default">Import from clipboard</button>
             </fieldset>
         </div>
     </div>
