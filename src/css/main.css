@@ -249,6 +249,29 @@ html, body {
     max-width: 1285px;
     margin: 0px auto;
 }
+.encounter-nav { padding-block: .75em; }
+.encounter-nav [aria-pressed="true"] { font-weight: bold; text-decoration: underline; }
+.encounter-layout { display: grid; grid-template-columns: minmax(12em, 19em) minmax(0, 1fr); gap: 1em; }
+.encounter-sidebar { display: grid; align-content: start; gap: .3em; }
+#encounter-filter, #encounter-species, #encounter-locations { width: 100%; box-sizing: border-box; }
+#encounter-locations { max-height: 28em; overflow: auto; }
+#encounter-locations button { display: block; width: 100%; padding: .3em; text-align: left; }
+#encounter-locations button[aria-pressed="true"] { box-shadow: inset 3px 0 currentColor; font-weight: bold; }
+#encounter-locations button.caught { color: gray; }
+#encounter-locations img { vertical-align: middle; }
+#encounter-details { max-width: 46em; }
+#encounter-details h3 { margin-top: 0; }
+#encounter-details h4 { background: rgba(128, 128, 128, .2); padding: .45em .6em; margin-bottom: 0; }
+#encounter-details table { width: 100%; border-collapse: collapse; }
+#encounter-details th, #encounter-details td { padding: .25em .45em; text-align: left; border-bottom: 1px solid rgba(128, 128, 128, .35); }
+#encounter-details img { vertical-align: middle; object-fit: contain; }
+#encounter-details .caught-line { opacity: .7; }
+@media (max-width: 650px) {
+    .encounter-layout { grid-template-columns: minmax(0, 1fr); }
+    #encounter-locations { height: 7em; }
+}
+body.showing-encounters #calculator-view, body.showing-encounters .credits,
+body.showing-encounters #note-box-frame { display: none; }
 div.wrapper > div > span {
     padding-right: 5px;
 }

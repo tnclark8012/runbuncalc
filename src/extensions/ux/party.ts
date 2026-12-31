@@ -215,6 +215,7 @@ export function refreshPlayerPokedex() {
 		movePlayerPokemonElement(pokeId, "party");
 	}
 	selectFirstMon();
+	window.dispatchEvent(new Event('runbuncalc:collection-refreshed'));
 }
 
 export function refreshPlayerItemOptions(): void {

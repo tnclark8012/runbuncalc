@@ -24,7 +24,25 @@
 
 <body class="dark-theme">
 
-<div class="wrapper">
+<nav class="wrapper encounter-nav" aria-label="Calculator views">
+    <button type="button" id="show-calculator" aria-controls="calculator-view" aria-pressed="true">Calculator</button>
+    <button type="button" id="show-encounters" aria-controls="encounter-view" aria-pressed="false">Encounters</button>
+</nav>
+<section id="encounter-view" class="wrapper" hidden aria-labelledby="encounter-title">
+    <h2 id="encounter-title">Encounters</h2>
+    <p id="encounter-status" role="status"></p>
+    <div class="encounter-layout">
+        <div class="encounter-sidebar">
+            <label for="encounter-filter">Find a location</label>
+            <input id="encounter-filter" type="search" placeholder="Route, town or cave">
+            <label for="encounter-species">Find an evolution line</label>
+            <input id="encounter-species" type="search" placeholder="Pokémon name">
+            <div id="encounter-locations" role="group" aria-label="Locations"></div>
+        </div>
+        <div id="encounter-details" aria-live="polite"></div>
+    </div>
+</section>
+<div class="wrapper" id="calculator-view">
 
     <div aria-label="Settings" role="region">
         <span class="title-text">Pok&eacute;mon Damage Calculator</span>
