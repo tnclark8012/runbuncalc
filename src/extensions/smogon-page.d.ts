@@ -3,6 +3,7 @@ import type { Field, Move, Pokemon, Result } from '@smogon/calc';
 declare global {
   var cntrlIsPressed: boolean;
   var nextTrainerId: number;
+  var CURRENT_TRAINER: string | undefined;
   /** The current trainer's party, formatted like `[45]Mienfoo (Tuber Hailey)`. */
   var CURRENT_TRAINER_POKS: string[] | undefined;
   /**

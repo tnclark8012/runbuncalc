@@ -1,13 +1,14 @@
 function placeBsBtn() {
-	var importBtn = "<button id='import' class='bs-btn bs-btn-default'>Import</button>";
-	$("#import-1_wrapper").append(importBtn);
-
 	$("#import.bs-btn").click(function () {
-		var pokes = document.getElementsByClassName("import-team-text")[0].value;
-		var name = "Custom Set";
-		addSets(pokes, name);
-		//erase the import text area
-		document.getElementsByClassName("import-team-text")[0].value="";
+		if (!navigator.clipboard || !navigator.clipboard.readText) {
+			alert("Could not read the clipboard: clipboard access is unavailable.");
+			return;
+		}
+		navigator.clipboard.readText().then(function (pokes) {
+			addSets(pokes, "Custom Set");
+		}, function (error) {
+			alert("Could not read the clipboard: " + error);
+		});
 	});
 }
 
@@ -18,7 +19,6 @@ function placeBsBtn() {
 function saveTrainerPokemon(){
 	$('#save-change').attr("hidden", true);
 	var pokes = ExportPokemon($("#p1"));
-	$("textarea.import-team-text").val("");
 	addSets(pokes, getSelectedSetName($("#p1")));
 }
 
@@ -76,15 +76,21 @@ function ExportPokemon(pokeInfo) {
 		}
 	}
 	finalText = finalText.trim();
-	$("textarea.import-team-text").val(finalText);
 	return finalText;
 }
 
-$("#exportL").click(function () {
-	var exportData = ExportPokemon($("#p1"));
-	$("textarea.import-team-text").val(exportData);
-	navigator.clipboard.writeText(exportData).then(function () {
+function copyPokemon(pokeInfo) {
+	if (!navigator.clipboard || !navigator.clipboard.writeText) {
+		alert("Could not copy to the clipboard: clipboard access is unavailable.");
+		return;
+	}
+	navigator.clipboard.writeText(ExportPokemon(pokeInfo)).catch(function (error) {
+		alert("Could not copy to the clipboard: " + error);
 	});
+}
+
+$("#exportL").click(function () {
+	copyPokemon($("#p1"));
 });
 
 $("#updateL").click(function () {
@@ -94,10 +100,7 @@ $("#updateL").click(function () {
 });
 
 $("#exportR").click(function () {
-	var exportData = ExportPokemon($("#p2"));
-	$("textarea.import-team-text").val(exportData);
-	navigator.clipboard.writeText(exportData).then(function () {
-	});
+	copyPokemon($("#p2"));
 });
 
 function serialize(array, separator) {
@@ -359,8 +362,8 @@ function addSets(pokes, name) {
 					currentPoke.nameProp = name;
 				}
 				currentPoke.isCustomSet = true;
-				currentPoke.ability = getAbility(rows[i + 1].split(":"));
-				currentPoke.teraType = getTeraType(rows[i + 1].split(":"));
+				currentPoke.ability = getAbility((rows[i + 1] || "").split(":"));
+				currentPoke.teraType = getTeraType((rows[i + 1] || "").split(":"));
 				currentPoke = getStats(currentPoke, rows, i + 1);
 				currentPoke = getMoves(currentPoke, rows, i);
 				if (currentPoke.nature == "-") {

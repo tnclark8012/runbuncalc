@@ -569,7 +569,8 @@ table.field {
   clear: right;
 }
 
-.import-team-text {
+#trainer-battle-notes {
+    display: block;
     min-width: 27em;
     min-height: 10em;
     resize: vertical;
