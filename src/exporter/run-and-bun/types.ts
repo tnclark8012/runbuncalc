@@ -24,6 +24,7 @@ export interface SnapshotPokemon {
   location: PokemonLocation;
   species: NamedId;
   nickname: string;
+  metLocation?: number;
   originalTrainerName: string;
   language: number;
   flagsRaw: number;

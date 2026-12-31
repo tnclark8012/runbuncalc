@@ -10,6 +10,23 @@ On `index.html`, **Import box** loads that JSON and selects the imported
 collection immediately. **Import replaces all existing saved collections**;
 use **Export All** first if you need to keep them.
 
+The **Encounters** view shows the active collection's snapshot catches (party
+and every PC box, including fainted boxes). Locations remain selectable after
+a catch; floors sharing a met location are marked together but keep their own
+tables. Each caught location shows the sprites of its catches. Search by
+Pokemon to see the highest adjusted encounter rate beside each matching location.
+Select a location for the breakdown by method. Direct
+evolution stages share a rate row, but sibling evolutions stay separate.
+If multiple branches and their common ancestor appear together, the ancestor
+has its own row so its odds are not counted twice. Adjusted rates
+assume unlimited rerolls for already-owned evolution lines. Without a snapshot,
+only base odds are known. Released Pokemon and failed encounters cannot be
+inferred. Unmapped met IDs are shown separately, not assigned to a route.
+
+The offline land, fishing and surfing tables come from the **Encounter Tables**
+sheet in `docs/Pokémon Locations.xlsx`. After changing the workbook, regenerate
+them with `python3 scripts/generate-encounters.py`.
+
 ## Output
 
 The top level retains the existing collection dictionary:

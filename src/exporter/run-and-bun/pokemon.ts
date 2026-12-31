@@ -10,25 +10,35 @@ export const POKEMON_SUBSTRUCTURE_ORDERS = [
   [1, 2, 3, 0], [1, 3, 2, 0], [2, 1, 3, 0], [3, 1, 2, 0], [2, 3, 1, 0], [3, 2, 1, 0],
 ];
 
+function unpack(raw: Uint8Array) {
+  const record = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  const personality = record.getUint32(0, true);
+  const originalTrainerId = record.getUint32(4, true);
+  const key = personality ^ originalTrainerId;
+  const decrypted = new DataView(new ArrayBuffer(48));
+  for (let offset = 0; offset < 48; offset += 4) {
+    decrypted.setUint32(offset, (record.getUint32(32 + offset, true) ^ key) >>> 0, true);
+  }
+  let checksum = 0;
+  for (let offset = 0; offset < 48; offset += 2) checksum = (checksum + decrypted.getUint16(offset, true)) & 0xFFFF;
+  if (checksum !== record.getUint16(28, true)) {
+    throw new Error('Pokemon checksum failed for stored record.');
+  }
+  const order = POKEMON_SUBSTRUCTURE_ORDERS[personality % 24];
+  return {personality, originalTrainerId, decrypted, order, metLocation: decrypted.getUint8(order[3] * 12 + 1)};
+}
+
+export function metLocationFromRecord(raw: Uint8Array): number {
+  return unpack(raw).metLocation;
+}
+
 export function readPokemon(
   memory: SnapshotMemory, data: RunAndBunData, address: number, location: PokemonLocation,
 ): SnapshotPokemon | null {
   const isBox = location.kind === 'box';
   const raw = memory.bytes(address, isBox ? 80 : 100);
   if (raw.every(byte => byte === 0)) return null;
-  const personality = memory.u32(address);
-  const originalTrainerId = memory.u32(address + 4);
-  const key = personality ^ originalTrainerId;
-  const decrypted = new DataView(new ArrayBuffer(48));
-  for (let offset = 0; offset < 48; offset += 4) {
-    decrypted.setUint32(offset, (memory.u32(address + 32 + offset) ^ key) >>> 0, true);
-  }
-  let checksum = 0;
-  for (let offset = 0; offset < 48; offset += 2) checksum = (checksum + decrypted.getUint16(offset, true)) & 0xFFFF;
-  if (checksum !== memory.u16(address + 28)) {
-    throw new Error(`Pokemon checksum failed at ${JSON.stringify(location)}.`);
-  }
-  const order = POKEMON_SUBSTRUCTURE_ORDERS[personality % 24];
+  const {personality, originalTrainerId, decrypted, order, metLocation} = unpack(raw);
   const growth = order[0] * 12;
   const attacks = order[1] * 12;
   const ev = order[2] * 12;
@@ -72,6 +82,7 @@ export function readPokemon(
   return {
     id: `${location.kind}:${isBox ? `${location.box}:` : ''}${location.slot}`,
     identity: { personality, originalTrainerId }, location, species,
+    metLocation,
     nickname: decodeGBAString(memory.bytes(address + 8, 10), 10),
     originalTrainerName: decodeGBAString(memory.bytes(address + 20, 7), 7),
     language: memory.u8(address + 18), flagsRaw, isEgg: !!(flagsRaw & 4), isBadEgg: !!(flagsRaw & 1),
