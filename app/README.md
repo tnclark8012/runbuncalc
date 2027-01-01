@@ -170,6 +170,8 @@ boxed Pokemon's party-only stats are derived using the decoder's withdrawal
 conversion. Edited calculator stats/levels are not written; HP exceeding the
 original Pokemon's maximum is rejected.
 
+The button's availability is checked when the calculator loads, when you return
+to it, and after a sync or party write, not continuously while it is open.
 The button is disabled without write access. Snapshots saved during battle, or
 with an unavailable timestamp, are rejected. The file is read fresh on every tap,
 and its timestamp **and SHA-256** are checked again before writing. Native storage creates or replaces the exact sibling
