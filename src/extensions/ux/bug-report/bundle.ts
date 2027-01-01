@@ -69,7 +69,7 @@ export function prepareBundle(
     limitations: [
       'Export only: no automatic state restoration, click history, or RNG replay.',
       'Decoded JG content is the imported snapshot, not necessarily the currently connected JG file.',
-      'Browser screenshots are rendered from the page DOM, not operating-system screenshots.',
+      'Screenshots are rendered from the page DOM, not operating-system screenshots.',
     ],
   }, null, 2));
   const body = [
