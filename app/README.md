@@ -222,12 +222,12 @@ public sharing; acknowledgment is remembered on that device/browser.
 
 The ZIP includes calculator controls (including unsaved notes), app-specific
 stored collections/settings, selected calculator runtime state, available decoded
-JG snapshots, a visible-viewport screenshot, and build/environment metadata.
+JG snapshots, a full-page screenshot, and build/environment metadata.
 On Android it also reads the **currently connected JG file at report time**.
 That file may differ from the previously synced decoded snapshot; both are
 labelled separately. No additional JG copy is retained at sync time, and ROMs
-are not included. Native screenshots exclude Android system UI; browser
-screenshots render the visible page DOM and may differ from native rendering.
+are not included. Screenshots render the page DOM, exclude Android system UI,
+and may differ from the displayed page.
 
 Missing/disconnected JG data or other capture failures are listed in
 `manifest.json` and the report dialog; partial reports are allowed. A failed

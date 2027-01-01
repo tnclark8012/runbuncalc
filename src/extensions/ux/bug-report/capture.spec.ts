@@ -10,8 +10,12 @@ describe('diagnostic capture', () => {
   const htmlCapture = jest.mocked(html2canvas);
   const globals: Record<string, unknown> = {
     __REPORT_BUILD__: {revision: 'test'},
-    document: {body: {className: ''}, querySelectorAll: () => [], querySelector: () => null},
-    window: {scrollX: 0, scrollY: 0},
+    document: {
+      body: {className: '', scrollWidth: 1200, scrollHeight: 1400},
+      documentElement: {scrollWidth: 1000, scrollHeight: 1300, clientWidth: 800, clientHeight: 600},
+      querySelectorAll: () => [], querySelector: () => null,
+    },
+    window: {scrollX: 150, scrollY: 300, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1},
     navigator: {userAgent: 'test', language: 'en'},
     location: {pathname: '/index.html'},
     innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
@@ -32,6 +36,7 @@ describe('diagnostic capture', () => {
   beforeEach(() => {
     storage.clear();
     htmlCapture.mockReset();
+    htmlCapture.mockResolvedValue({toDataURL: () => 'data:image/png;base64,cGl4ZWxz'} as HTMLCanvasElement);
   });
 
   function nativeBridge(): DiagnosticBridge {
@@ -39,7 +44,6 @@ describe('diagnostic capture', () => {
       readCurrentJg: jest.fn().mockResolvedValue({
         name: 'active.jg0', dataBase64: 'AP8BAA==', metadata: {sha256: 'current'},
       }),
-      captureScreenshot: jest.fn().mockResolvedValue('cGl4ZWxz'),
       getAppInfo: jest.fn().mockResolvedValue({versionName: 'test'}),
       saveZip: jest.fn(),
       copyFilename: jest.fn(),
@@ -61,14 +65,18 @@ describe('diagnostic capture', () => {
     expect(native.readCurrentJg).toHaveBeenCalledTimes(1);
     expect(native.saveZip).not.toHaveBeenCalled();
     expect(native.openIssue).not.toHaveBeenCalled();
-    expect(htmlCapture).not.toHaveBeenCalled();
+    expect(await report.zip.file('screenshot.png')!.async('base64')).toBe('cGl4ZWxz');
+    expect(htmlCapture).toHaveBeenCalledWith(document.body, expect.objectContaining({
+      x: 0, y: 0, scrollX: 0, scrollY: 0, width: 1200, height: 1400,
+      windowWidth: 800, windowHeight: 600,
+    }));
   });
 
   it('retains the calculator state and discloses independent diagnostic failures', async () => {
     storage.set('setCollection', '{broken');
     const native = nativeBridge();
     jest.mocked(native.readCurrentJg).mockRejectedValue({message: 'Permission revoked'});
-    jest.mocked(native.captureScreenshot).mockRejectedValue(new Error('Capture unavailable'));
+    htmlCapture.mockRejectedValue(new Error('Capture unavailable'));
     const report = await captureReport(native);
     expect(report.zip.file('calculator-state.json')).not.toBeNull();
     expect(report.zip.file('screenshot.png')).toBeNull();
@@ -90,5 +98,14 @@ describe('diagnostic capture', () => {
       'Screenshot: Canvas unavailable',
       expect.stringContaining('Current JG: native linked-file access is unavailable'),
     ]));
+  });
+
+  it('captures the full page in browser reports without changing the layout viewport', async () => {
+    const report = await captureReport();
+    expect(await report.zip.file('screenshot.png')!.async('base64')).toBe('cGl4ZWxz');
+    expect(htmlCapture).toHaveBeenCalledWith(document.body, expect.objectContaining({
+      x: 0, y: 0, scrollX: 0, scrollY: 0, width: 1200, height: 1400,
+      windowWidth: 800, windowHeight: 600,
+    }));
   });
 });

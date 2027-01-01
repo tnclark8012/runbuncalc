@@ -6,7 +6,6 @@ export interface DiagnosticFile {
 
 export interface DiagnosticBridge {
   readCurrentJg(): Promise<DiagnosticFile>;
-  captureScreenshot(): Promise<string>;
   getAppInfo(): Promise<Record<string, unknown>>;
   saveZip(name: string, dataBase64: string): Promise<string>;
   copyFilename(name: string): Promise<void>;

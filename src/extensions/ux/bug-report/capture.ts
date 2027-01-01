@@ -94,8 +94,8 @@ export async function captureReport(native?: DiagnosticBridge): Promise<Prepared
   } catch (error) {
     missing.push(`Decoded JG: ${errorMessage(error)}`);
   }
-  // Start the viewport capture before the report dialog or save picker is shown.
-  const screenshot = captureScreenshot(native).then(
+  // Start capture before the report dialog or save picker is shown.
+  const screenshot = captureScreenshot().then(
     data => { files.push({name: 'screenshot.png', data, base64: true}); },
     error => { missing.push(`Screenshot: ${errorMessage(error)}`); },
   );
@@ -111,17 +111,16 @@ export async function captureReport(native?: DiagnosticBridge): Promise<Prepared
   return prepareBundle(capturedAt, files, missing, environment);
 }
 
-async function captureScreenshot(native?: DiagnosticBridge): Promise<string> {
-  if (native) {
-    const data = await native.captureScreenshot();
-    if (!data) throw new Error('The screenshot was empty.');
-    return data;
-  }
+async function captureScreenshot(): Promise<string> {
+  const root = document.documentElement;
+  const body = document.body;
   const canvas = await html2canvas(document.body, {
-    x: window.scrollX,
-    y: window.scrollY,
-    width: window.innerWidth,
-    height: window.innerHeight,
+    x: 0,
+    y: 0,
+    width: Math.max(root.scrollWidth, root.clientWidth, body.scrollWidth, window.innerWidth),
+    height: Math.max(root.scrollHeight, root.clientHeight, body.scrollHeight, window.innerHeight),
+    scrollX: 0,
+    scrollY: 0,
     windowWidth: window.innerWidth,
     windowHeight: window.innerHeight,
     scale: Math.min(window.devicePixelRatio || 1, 2),

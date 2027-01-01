@@ -3,7 +3,6 @@ import type {DiagnosticBridge} from '../../src/extensions/ux/bug-report/contract
 import {saveAccess, supportsSaveAccess} from './storage/save-access';
 
 interface DiagnosticsPlugin {
-  captureScreenshot(): Promise<{dataBase64: string}>;
   getAppInfo(): Promise<Record<string, unknown>>;
   saveZip(options: {name: string; dataBase64: string}): Promise<{name: string}>;
   copyFilename(options: {name: string}): Promise<void>;
@@ -25,9 +24,6 @@ export function initializeNativeDiagnostics(): void {
         dataBase64: read.dataBase64,
         metadata: {bytes: read.bytes, sha256: read.sha256, readAt: read.readAt},
       };
-    },
-    async captureScreenshot() {
-      return (await diagnostics.captureScreenshot()).dataBase64;
     },
     getAppInfo: () => diagnostics.getAppInfo(),
     async saveZip(name, dataBase64) {
