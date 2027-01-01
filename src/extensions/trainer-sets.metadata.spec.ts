@@ -7,8 +7,16 @@ import {
 } from './trainer-sets.metadata';
 import type { TrainerNames } from './trainer-sets.data';
 import type { RunAndBunProgress } from '../exporter/run-and-bun/progress';
+import { OPTIONAL_ROUTE_TRAINERS } from './trainer-progress.data';
 
 describe('trainer healing availability', () => {
+  it('marks doubles partners as optional route trainers', () => {
+    expect(OPTIONAL_ROUTE_TRAINERS).toEqual(expect.arrayContaining([
+      'Trainer Chelle Mt Pyre',
+      'Trainer Steven Space Center',
+    ]));
+  });
+
   it.each<[TrainerNames, TrainerNames, boolean]>([
     ['Team Aqua Grunt Museum #1', 'Team Aqua Grunt Museum #2', true],
     ['Winstrate Victor', 'Winstrate Vicky', true],

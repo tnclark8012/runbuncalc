@@ -23,6 +23,8 @@ export const OPTIONAL_ROUTE_TRAINERS = [
   'Bird Keeper Josue & Andres',
   'Cool Trainer Carolina & Cory',
   'Ruin Maniac Garrison & Jani',
+  'Trainer Chelle Mt Pyre',
+  'Trainer Steven Space Center',
 ] as const satisfies readonly TrainerNames[];
 
 // Unique ordered party matches and trainer-battle operands in the reference ROM.
