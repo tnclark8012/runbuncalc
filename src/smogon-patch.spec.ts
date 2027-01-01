@@ -41,6 +41,37 @@ describe('@smogon/calc patch', () => {
     });
   });
 
+  describe('Gem damage', () => {
+    it('uses a 50% gem boost for Run & Bun in generation 8', () => {
+      const pidgeot = new Pokemon(8, 'Pidgeot-Mega', {
+        level: 79,
+        nature: 'Naive',
+        ability: 'No Guard',
+        item: 'Pidgeotite',
+        ivs: { hp: 10, atk: 2, def: 20, spa: 31, spd: 11, spe: 16 },
+        evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      });
+      const ninetales = new Pokemon(8, 'Ninetales', {
+        level: 78,
+        nature: 'Timid',
+        ability: 'Drought',
+        item: 'Fire Gem',
+        ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+        evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+      });
+      const result = calculate(
+        8,
+        ninetales,
+        pidgeot,
+        new Move(8, 'Flamethrower', { ability: ninetales.ability, item: ninetales.item }),
+        new Field({ weather: 'Sun' }),
+      );
+
+      expect(result.range()).toEqual([211, 249]);
+      expect(result.kochance().chance).toBeGreaterThan(0);
+    });
+  });
+
   describe('self-KO move damage', () => {
     const attacker = () => new Pokemon(8, 'Qwilfish', {
       level: 74,

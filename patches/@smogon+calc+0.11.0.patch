@@ -280,3 +280,27 @@ index 16d8644..dda4ae4 100644
          isReflect?: boolean;
          isLightScreen?: boolean;
          isProtected?: boolean;
+diff --git a/node_modules/@smogon/calc/dist/mechanics/gen789.js b/node_modules/@smogon/calc/dist/mechanics/gen789.js
+index 2fe7b9a..4f9e2a4 100644
+--- a/node_modules/@smogon/calc/dist/mechanics/gen789.js
++++ b/node_modules/@smogon/calc/dist/mechanics/gen789.js
+@@ -888,7 +888,7 @@
+         desc.alliesFainted = attacker.alliesFainted;
+     }
+     if (attacker.hasItem("".concat(move.type, " Gem"))) {
+-        bpMods.push(5325);
++        bpMods.push(gen.num === 8 ? 6144 : 5325);
+         desc.attackerItem = attacker.item;
+     }
+     else if ((((attacker.hasItem('Adamant Crystal') && attacker.named('Dialga-Origin')) ||
+diff --git a/node_modules/@smogon/calc/src/mechanics/gen789.ts b/node_modules/@smogon/calc/src/mechanics/gen789.ts
+index 48b6de1..7e33c9d 100644
+--- a/node_modules/@smogon/calc/src/mechanics/gen789.ts
++++ b/node_modules/@smogon/calc/src/mechanics/gen789.ts
+@@ -1253,6 +1253,6 @@
+   if (attacker.hasItem(`${move.type} Gem`)) {
+-    bpMods.push(5325);
++    bpMods.push(gen.num === 8 ? 6144 : 5325);
+     desc.attackerItem = attacker.item;
+   } else if (
+     (((attacker.hasItem('Adamant Crystal') && attacker.named('Dialga-Origin')) ||
