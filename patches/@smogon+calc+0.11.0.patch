@@ -131,9 +131,18 @@ index 0e1870a..f411366 100644
 +export { toID } from './util';
 +
 diff --git a/node_modules/@smogon/calc/dist/mechanics/gen789.js b/node_modules/@smogon/calc/dist/mechanics/gen789.js
-index d2c9135..ed24669 100644
+index d2c9135..3ca3f81 100644
 --- a/node_modules/@smogon/calc/dist/mechanics/gen789.js
 +++ b/node_modules/@smogon/calc/dist/mechanics/gen789.js
+@@ -888,7 +888,7 @@ function calculateBPModsSMSSSV(gen, attacker, defender, move, field, desc, baseP
+         desc.alliesFainted = attacker.alliesFainted;
+     }
+     if (attacker.hasItem("".concat(move.type, " Gem"))) {
+-        bpMods.push(5325);
++        bpMods.push(gen.num === 8 ? 6144 : 5325);
+         desc.attackerItem = attacker.item;
+     }
+     else if ((((attacker.hasItem('Adamant Crystal') && attacker.named('Dialga-Origin')) ||
 @@ -1172,6 +1172,9 @@ function calculateDfModsSMSSSV(gen, attacker, defender, move, field, desc, isCri
          }
          dfMods.push(3072);
@@ -280,3 +289,16 @@ index 16d8644..dda4ae4 100644
          isReflect?: boolean;
          isLightScreen?: boolean;
          isProtected?: boolean;
+diff --git a/node_modules/@smogon/calc/src/mechanics/gen789.ts b/node_modules/@smogon/calc/src/mechanics/gen789.ts
+index 3b6a676..f41800b 100644
+--- a/node_modules/@smogon/calc/src/mechanics/gen789.ts
++++ b/node_modules/@smogon/calc/src/mechanics/gen789.ts
+@@ -1251,7 +1251,7 @@ export function calculateBPModsSMSSSV(
+   // Items
+ 
+   if (attacker.hasItem(`${move.type} Gem`)) {
+-    bpMods.push(5325);
++    bpMods.push(gen.num === 8 ? 6144 : 5325);
+     desc.attackerItem = attacker.item;
+   } else if (
+     (((attacker.hasItem('Adamant Crystal') && attacker.named('Dialga-Origin')) ||
