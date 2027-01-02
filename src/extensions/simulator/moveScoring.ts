@@ -768,7 +768,11 @@ export function hasHighCritChance(move: Move): boolean {
 }
 
 export function isPlayerSelectableMove(move: Move): boolean {
-    return !['Explosion', 'Misty Explosion', 'Self-Destruct'].includes(move.name);
+    return !isSelfFaintingMove(move);
+}
+
+function isSelfFaintingMove(move: Move): boolean {
+    return ['Explosion', 'Misty Explosion', 'Self-Destruct'].includes(move.name);
 }
 
 function isQualifiedForHighestDamageMove(move: Move): boolean {
@@ -832,7 +836,8 @@ export function savedFromKO(pokemon: Pokemon): boolean {
 }
 
 export function moveKillsAttacker(moveResult: MoveResult): boolean {
-    return !!(moveResult.move.recoil && moveResult.attacker.curHP() <= moveResult.move.recoil[0]);
+    return isSelfFaintingMove(moveResult.move) ||
+        !!(moveResult.move.recoil && moveResult.attacker.curHP() <= moveResult.move.recoil[0]);
 }
 
 export function moveWillFail(pokemonSide: ActivePokemon, consideration: MoveConsideration): boolean {

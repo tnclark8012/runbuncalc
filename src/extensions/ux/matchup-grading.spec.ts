@@ -256,6 +256,22 @@ describe('gradeMatchup', () => {
 		const lickilicky = () => OpposingTrainer('Ninja Boy Keigo').find(pokemon => pokemon.name === 'Lickilicky')!;
 		const rain = () => new Field({ weather: 'Rain' });
 
+		test('does not use self-fainting moves when grading a matchup', () => {
+			const player = new Pokemon(8, 'Aerodactyl', {
+				level: 50,
+				moves: ['Explosion', 'Self-Destruct', 'Misty Explosion', 'Quick Attack'],
+			});
+			const cpu = new Pokemon(8, 'Snorlax', {
+				level: 50,
+				curHP: 1,
+				moves: ['Tackle'],
+			});
+			const result = gradeMatchup(gen, player, cpu, new Field(), { cpuIsLead: true });
+
+			expect(result.finalState.player.active[0].pokemon.curHP()).toBeGreaterThan(0);
+			expect(result.finalState.cpu.active[0].pokemon.curHP()).toBe(0);
+		});
+
 		test('fainting to the CPU\'s switch-in Explosion is getting OHKOd', () => {
 			const castform = new Pokemon(8, 'Castform', {
 				level: 25, ability: 'Forecast', item: 'Life Orb', nature: 'Careful',
